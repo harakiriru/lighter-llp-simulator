@@ -2,6 +2,7 @@ import {
   DEFAULT_MC_CONFIG,
   DEFAULT_SIMULATION_PARAMS,
   buildComparisonMatrix,
+  buildHlpComparison,
   buildQuantRiskReport,
   calculateSimulation,
   runMonteCarloSimulation,
@@ -104,12 +105,13 @@ Options:
   const res = calculateSimulation(params);
   const matrix = buildComparisonMatrix(params);
   const quant = args.quant ? buildQuantRiskReport(params) : null;
+  const hlp = args.hlp ? buildHlpComparison(params) : null;
   const mc = args.mc
     ? runMonteCarloSimulation(params, { ...DEFAULT_MC_CONFIG, paths: 500 })
     : null;
 
   if (args.json) {
-    console.log(JSON.stringify({ result: res, comparison: matrix, quant, monteCarlo: mc }, null, 2));
+    console.log(JSON.stringify({ result: res, comparison: matrix, quant, hlp, monteCarlo: mc }, null, 2));
     return;
   }
 
@@ -182,6 +184,24 @@ Options:
           : `${x.hedgedFixed.totalRoiPct.toFixed(1)}%`,
         HedgedRebal: `${x.hedgedRebalanced.totalRoiPct.toFixed(1)}% (${x.hedgedRebalanced.annualizedAprPct.toFixed(1)}%/yr)`,
         PeakTopUp: `$${x.hedgedRebalanced.peakExtraTopUpUsd.toFixed(0)}`,
+      }))
+    );
+  }
+
+  if (hlp) {
+    console.log(`\n--- LIGHTER LLP vs HYPERLIQUID HLP (Modified Dietz Point-by-Point TWRR) ---`);
+    console.log(
+      `Forward Spread: ${hlp.forwardSpreadPp >= 0 ? '+' : ''}${hlp.forwardSpreadPp.toFixed(2)} pp (LLP ${hlp.llpForwardNetAprPct.toFixed(2)}% vs HLP ${hlp.selectedHlpAprPct.toFixed(2)}%) | Breakeven Funding vs HLP: ${hlp.breakevenFundingVsHlpAprPct?.toFixed(1) ?? 'n/a'}% | Corr(LLP,HLP): ${hlp.corrLlpHlp.toFixed(3)}`
+    );
+    console.table(
+      hlp.windows.map((w) => ({
+        Window: w.labelEn,
+        Days: w.days,
+        HLP_TWRR: `${w.hlpTotalRetPct.toFixed(2)}%`,
+        HLP_CAGR: `${w.hlpCagrPct.toFixed(2)}%`,
+        LLP_Raw_CAGR: `${w.llpRawCagrPct.toFixed(2)}%`,
+        LLP_Hedged_CAGR: `${w.llpHedgedCagrPct.toFixed(2)}%`,
+        Alpha: `${w.alphaVsHlpPp >= 0 ? '+' : ''}${w.alphaVsHlpPp.toFixed(2)} pp`,
       }))
     );
   }

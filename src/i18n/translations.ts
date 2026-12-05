@@ -93,6 +93,7 @@ export const TRANSLATIONS = {
 
     // Tabs
     tabQuant: 'Quant Memo & History',
+    tabHlp: 'LLP vs HL HLP',
     tabOverview: 'Overview & Yield',
     tabStress: 'LIT Price & PnL',
     tabLiquidation: 'Liquidation & Margin',
@@ -293,6 +294,7 @@ export const TRANSLATIONS = {
 
     // Tabs
     tabQuant: 'Квант-анализ и история',
+    tabHlp: 'LLP vs HL HLP',
     tabOverview: 'Обзор и скидка',
     tabStress: 'Цена LIT и PnL',
     tabLiquidation: 'Ликвидация и маржа',

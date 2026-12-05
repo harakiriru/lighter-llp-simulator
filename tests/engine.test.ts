@@ -6,6 +6,7 @@ import {
   buildFundingDecaySeries,
   buildFundingLeverageHeatmap,
   buildHistoricalFundingSeries,
+  buildHlpComparison,
   buildPriceAprHeatmap,
   buildPriceScenarioCurve,
   buildPumpSurvivalFrontier,
@@ -17,6 +18,7 @@ import {
   solveMarginFractionForTargetPump,
 } from '../src/engine';
 import type { SimulationParams } from '../src/engine';
+import { reconstructHlpTwrrFromSeparateSeries } from '../src/services/hlpApi';
 
 const ZERO_FRICTION_BASE: SimulationParams = {
   ...DEFAULT_SIMULATION_PARAMS,
@@ -279,5 +281,45 @@ describe('Lighter LLP Quant Engine — Core Formulas', () => {
     expect(report.pillars.length).toBe(6);
     expect(report.cohorts.cohortsCount).toBeGreaterThan(140);
     expect(report.max3dPumpPct).toBeGreaterThan(50);
+  });
+
+  it('reconstructs exact Modified Dietz TWRR from separate Hyperliquid AV & PnL series and compares LLP vs HLP', () => {
+    // Synthetic TVL doubling/halving test:
+    // t=0: AV=$100M, PnL=$0
+    // t=1: Vault makes +$10M PnL while users withdraw -$50M -> AV=$60M, PnL=$10M
+    //      NetFlow = (60 - 100) - 10 = -50M; Dietz Denom = 100 + 0.5*(-50) = 75M -> r1 = 10/75 = +13.333%
+    // t=2: Vault makes +$0M PnL while users deposit +$100M -> AV=$160M, PnL=$10M -> r2 = 0% (pure flow!)
+    const synth = reconstructHlpTwrrFromSeparateSeries(
+      [
+        [Date.UTC(2026, 0, 1), '100000000'],
+        [Date.UTC(2026, 0, 15), '60000000'],
+        [Date.UTC(2026, 1, 1), '160000000'],
+      ],
+      [
+        [Date.UTC(2026, 0, 1), '0'],
+        [Date.UTC(2026, 0, 15), '10000000'],
+        [Date.UTC(2026, 1, 1), '10000000'],
+      ],
+      '2026-01-01'
+    );
+    expect(synth.points.length).toBe(3);
+    expect(synth.points[1].stepReturnPct).toBeCloseTo(13.333, 2);
+    expect(synth.points[2].stepReturnPct).toBeCloseTo(0, 6);
+    expect(synth.points[2].twrrNav).toBeCloseTo(1.13333, 4);
+
+    // Real 2026 LLP vs HLP comparison
+    const cmp = buildHlpComparison(ZERO_FRICTION_BASE, undefined, {
+      benchmarkMode: 'reported',
+      llpWeightPct: 50,
+    });
+    expect(cmp.naiveTrap.naiveAvChangePct).toBeLessThan(-45); // Raw AV dropped ~-50% due to outflows!
+    expect(cmp.naiveTrap.trueDietzTwrrPct).toBeGreaterThan(9); // True investor TWRR was +9.5%!
+    expect(cmp.windows.length).toBe(6);
+    // Post-Feb4 HLP collapsed below 4% CAGR while Hedged LLP held >10%
+    const postFeb4 = cmp.windows.find((w) => w.id === 'post_feb4')!;
+    expect(postFeb4.hlpCagrPct).toBeLessThan(4);
+    expect(postFeb4.llpHedgedCagrPct).toBeGreaterThan(10);
+    expect(postFeb4.alphaVsHlpPp).toBeGreaterThan(7);
+    expect(cmp.breakevenFundingVsHlpAprPct).toBeLessThan(-20);
   });
 });

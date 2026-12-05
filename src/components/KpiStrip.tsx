@@ -1,27 +1,28 @@
 import React from 'react';
-import { Activity, AlertOctagon, Flame, Percent, ShieldCheck, Wallet } from 'lucide-react';
+import NumberFlow from '@number-flow/react';
 import type { RiskRating, SimulationResult } from '../engine';
 import type { Lang } from '../i18n/translations';
 import { TRANSLATIONS } from '../i18n/translations';
 import { fmtNum, fmtPct, fmtPrice, fmtSignedUsd, fmtUsd } from '../utils/format';
+import { InfoTooltip, StatusPill } from './ui/primitives';
 
 interface KpiStripProps {
   result: SimulationResult;
   lang: Lang;
 }
 
-function riskBadgeStyle(rating: RiskRating): string {
+function riskTone(rating: RiskRating): 'neutral' | 'positive' | 'warning' | 'negative' {
   switch (rating) {
     case 'low':
-      return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40';
+      return 'positive';
     case 'moderate':
-      return 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40';
+      return 'neutral';
     case 'high':
-      return 'bg-amber-500/15 text-amber-300 border-amber-500/40';
+      return 'warning';
     case 'critical':
-      return 'bg-rose-500/20 text-rose-300 border-rose-500/50';
+      return 'negative';
     default:
-      return 'bg-slate-700/40 text-slate-300 border-slate-600/50';
+      return 'neutral';
   }
 }
 
@@ -29,211 +30,197 @@ export const KpiStrip: React.FC<KpiStripProps> = ({ result, lang }) => {
   const t = TRANSLATIONS[lang];
   const { capital: c, yields: y, liquidation: l, params: p } = result;
 
-  const netPositive = y.netBlendedAprPct >= p.riskFreeAprPct;
-  const netUnderZero = y.netBlendedAprPct < 0;
+  const netColor =
+    y.netBlendedAprPct < 0
+      ? 'text-[#F87171]'
+      : y.netBlendedAprPct >= p.riskFreeAprPct
+        ? 'text-[#34D399]'
+        : 'text-[#FAFAFA]';
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {/* 1. Net Blended APR */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0d121a] p-4">
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span>{t.kpiNetApr}</span>
-          <Activity className="h-4 w-4 text-emerald-400" />
+    <section className="overflow-hidden rounded-xl border border-white/[0.075] bg-[#111113]">
+      <div className="grid grid-cols-1 divide-y divide-white/[0.07] sm:grid-cols-2 sm:divide-y lg:grid-cols-5 lg:divide-x lg:divide-y-0">
+        {/* 1. Hero Metric: Net Blended APR */}
+        <div className="p-5">
+          <div className="flex items-center justify-between gap-1.5 text-[11px] font-medium text-[#8E8E98]">
+            <span>{t.kpiNetApr}</span>
+            <InfoTooltip
+              content={
+                lang === 'ru'
+                  ? 'Чистая годовая доходность на ВЕСЬ вложенный капитал (LLP + стейк LIT + маржа шорта + резерв) с учётом стейкинга, фандинга и комиссий.'
+                  : 'Effective annualized return on TOTAL deployed capital (LLP + staked LIT + hedge margin + reserve), net of funding & friction.'
+              }
+            />
+          </div>
+          <div className={`mt-2.5 text-[28px] leading-none font-semibold tracking-tight font-mono-num ${netColor}`}>
+            <NumberFlow
+              locales="en-US"
+              value={y.netBlendedAprPct}
+              format={{ minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' }}
+              suffix="%"
+            />
+          </div>
+          <div className="mt-2.5 flex items-center justify-between text-[11px] font-mono-num text-[#71717A]">
+            <span>{fmtSignedUsd(y.netAnnualUsd)}/yr</span>
+            <span className={y.spreadOverRiskFreePct >= 0 ? 'text-[#34D399]/80' : 'text-[#F87171]/80'}>
+              {fmtPct(y.spreadOverRiskFreePct, 1, true)} {t.kpiVsRf}
+            </span>
+          </div>
         </div>
-        <div
-          className={`mt-2 text-2xl font-bold font-mono-num ${
-            netUnderZero
-              ? 'text-rose-400'
-              : netPositive
-                ? 'text-emerald-400'
-                : 'text-amber-300'
-          }`}
-        >
-          {fmtPct(y.netBlendedAprPct, 2, true)}
-        </div>
-        <div className="mt-1.5 flex items-center justify-between text-xs font-mono-num text-slate-400">
-          <span>{fmtSignedUsd(y.netAnnualUsd)}/yr</span>
-          <span
-            className={
-              y.spreadOverRiskFreePct >= 0 ? 'text-emerald-400/90' : 'text-rose-400/90'
-            }
-          >
-            {fmtPct(y.spreadOverRiskFreePct, 2, true)} {t.kpiVsRf}
-          </span>
-        </div>
-      </div>
 
-      {/* 2. Capital Efficiency */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0d121a] p-4">
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span>{t.kpiCapEff}</span>
-          <Wallet className="h-4 w-4 text-cyan-400" />
+        {/* 2. Capital Efficiency */}
+        <div className="p-5">
+          <div className="flex items-center justify-between gap-1.5 text-[11px] font-medium text-[#8E8E98]">
+            <span>{t.kpiCapEff}</span>
+            <InfoTooltip
+              content={
+                lang === 'ru'
+                  ? 'Доля общего капитала, которая реально работает в пуле LLP (LLP USDC / Весь капитал). Остальное заморожено в LIT и марже.'
+                  : 'Share of total capital actively earning in LLP (LLP USDC / Total Capital). Remainder is locked in staked LIT and hedge margin.'
+              }
+            />
+          </div>
+          <div className="mt-2.5 text-[28px] leading-none font-semibold tracking-tight font-mono-num text-[#FAFAFA]">
+            <NumberFlow
+              locales="en-US"
+              value={c.llpCapitalEfficiencyPct}
+              format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }}
+              suffix="%"
+            />
+          </div>
+          <div className="mt-2.5 flex items-center justify-between text-[11px] font-mono-num text-[#71717A]">
+            <span>{fmtNum(c.capitalOverheadMultiplier, 2)}x / $1 LLP</span>
+            <span className="text-[#A1A1AA]">{fmtUsd(c.totalCapitalUsd)}</span>
+          </div>
         </div>
-        <div className="mt-2 text-2xl font-bold font-mono-num text-cyan-300">
-          {fmtPct(c.llpCapitalEfficiencyPct, 1)}
-        </div>
-        <div className="mt-1.5 flex items-center justify-between text-xs font-mono-num text-slate-400">
-          <span>
-            {fmtNum(c.capitalOverheadMultiplier, 2)}x {t.kpiOverhead}
-          </span>
-          <span className="text-slate-300">{fmtUsd(c.totalCapitalUsd)}</span>
-        </div>
-      </div>
 
-      {/* 3. APR Discount ("Сколько скидка") */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0d121a] p-4">
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span>{t.kpiDiscount}</span>
-          <Percent className="h-4 w-4 text-amber-400" />
+        {/* 3. APR Discount / Haircut */}
+        <div className="p-5">
+          <div className="flex items-center justify-between gap-1.5 text-[11px] font-medium text-[#8E8E98]">
+            <span>{t.kpiDiscount}</span>
+            <InfoTooltip
+              content={
+                lang === 'ru'
+                  ? 'Относительный дисконт (скидка) реального APR к витринной доходности LLP. Ниже также показан запас падения LIT без хеджа.'
+                  : 'Relative haircut from headline LLP APR down to true blended APR. Bottom line shows unhedged LIT breakeven drop.'
+              }
+            />
+          </div>
+          <div className="mt-2.5 flex items-baseline gap-1.5 font-mono-num">
+            <span className="text-[28px] leading-none font-semibold tracking-tight text-[#FAFAFA]">
+              <NumberFlow
+                locales="en-US"
+                value={-y.discounts.aprDiscountPct}
+                format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }}
+                suffix="%"
+              />
+            </span>
+            <span className="text-[11px] text-[#71717A]">
+              (−{fmtNum(y.discounts.aprHaircutPp, 1)}pp)
+            </span>
+          </div>
+          <div className="mt-2.5 flex items-center justify-between text-[11px] font-mono-num text-[#71717A]">
+            <span>LIT BE:</span>
+            <span className="text-[#A1A1AA]">
+              −{fmtPct(y.discounts.unhedgedBreakevenDropPct, 1)} ({fmtPrice(y.discounts.unhedgedBreakevenLitPrice, 2)})
+            </span>
+          </div>
         </div>
-        <div className="mt-2 flex items-baseline gap-2">
-          <span className="text-2xl font-bold font-mono-num text-amber-300">
-            -{fmtPct(y.discounts.aprDiscountPct, 1)}
-          </span>
-          <span className="text-xs font-mono-num text-slate-400">
-            (-{fmtNum(y.discounts.aprHaircutPp, 2)} pp)
-          </span>
-        </div>
-        <div className="mt-1.5 flex items-center justify-between text-xs font-mono-num text-slate-400">
-          <span>{t.kpiImpliedLitDisc}:</span>
-          <span className="text-emerald-300">
-            -{fmtPct(y.discounts.unhedgedBreakevenDropPct, 1)} ({fmtPrice(y.discounts.unhedgedBreakevenLitPrice, 2)})
-          </span>
-        </div>
-      </div>
 
-      {/* 4. Required Hedge Margin & Total Capital */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0d121a] p-4">
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span>{l.enabled ? t.kpiMargin : t.kpiUnhedgedDelta}</span>
-          <ShieldCheck className="h-4 w-4 text-indigo-400" />
-        </div>
-        {l.enabled ? (
-          <>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-bold font-mono-num text-slate-100">
-                {fmtUsd(c.hedgeMarginUsd)}
-              </span>
-              <span className="text-xs font-mono-num text-cyan-300">
-                @ {fmtNum(c.effectiveLeverage, 2)}x
-              </span>
-            </div>
-            <div className="mt-1.5 flex items-center justify-between text-xs font-mono-num text-slate-400">
-              <span>
-                IMR min: {fmtUsd(c.minInitialMarginUsd)}
-              </span>
-              <span>
-                {fmtPct((c.hedgeMarginUsd / Math.max(1, c.shortNotionalUsd)) * 100, 0)} notional
-              </span>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="mt-2 text-2xl font-bold font-mono-num text-amber-300">
-              {fmtUsd(c.stakedLitUsd)}
-            </div>
-            <div className="mt-1.5 flex items-center justify-between text-xs font-mono-num text-slate-400">
-              <span>{fmtNum(c.stakedLitQty, 1)} LIT</span>
-              <span>{fmtPct(c.litCapitalSharePct, 1)} {t.kpiTotalCap}</span>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* 5. Liquidation Price & Buffer */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0d121a] p-4">
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span>{t.kpiLiq}</span>
-          <span
-            className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide ${riskBadgeStyle(
-              l.riskRating
-            )}`}
-          >
-            {t[`risk_${l.riskRating}`]}
-          </span>
-        </div>
-        {l.enabled ? (
-          <>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-bold font-mono-num text-rose-400">
-                {fmtPrice(l.partialLiqPrice, 3)}
-              </span>
-              <span className="text-sm font-semibold font-mono-num text-rose-300">
-                ({fmtPct(l.partialLiqMovePct, 1, true)})
-              </span>
-            </div>
-            <div className="mt-1.5 flex items-center justify-between text-xs font-mono-num text-slate-400">
-              <span>Close-Out: {fmtPrice(l.closeOutPrice, 3)}</span>
-              <span>
-                {t.kpiHorizonLiq}:{' '}
-                <strong
-                  className={
-                    (l.horizonEndPartialLiqMovePct ?? 0) <= 5 ? 'text-rose-400' : 'text-slate-200'
-                  }
-                >
-                  {fmtPct(l.horizonEndPartialLiqMovePct, 1, true)}
-                </strong>
-              </span>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="mt-2 text-lg font-semibold text-slate-300">{t.kpiNoHedge}</div>
-            <div className="mt-1.5 flex items-center justify-between text-xs font-mono-num text-slate-400">
-              <span>-10% LIT recovery:</span>
-              <span className="text-amber-300">
-                {y.breakevens.daysToRecoverTenPctLitDrop !== null
-                  ? `${fmtNum(y.breakevens.daysToRecoverTenPctLitDrop, 0)} ${t.daysUnit}`
-                  : '—'}
-              </span>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* 6. Breakeven Funding & Bleed */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0d121a] p-4">
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span>{t.kpiBreakevenFund}</span>
-          {l.enabled && (l.daysUntilFundingLiquidation ?? 9999) < p.horizonDays ? (
-            <AlertOctagon className="h-4 w-4 text-rose-400" />
+        {/* 4. Hedge Margin / Unhedged Delta */}
+        <div className="p-5">
+          <div className="flex items-center justify-between gap-1.5 text-[11px] font-medium text-[#8E8E98]">
+            <span>{l.enabled ? t.kpiMargin : t.kpiUnhedgedDelta}</span>
+            <InfoTooltip
+              content={
+                lang === 'ru'
+                  ? 'Сколько USDC маржи нужно завести под шорт LIT при выбранном плече / целевом запасе роста.'
+                  : 'USDC margin allocated to the short LIT perp leg at the selected leverage or target pump buffer.'
+              }
+            />
+          </div>
+          {l.enabled ? (
+            <>
+              <div className="mt-2.5 flex items-baseline gap-2 font-mono-num">
+                <span className="text-[28px] leading-none font-semibold tracking-tight text-[#FAFAFA]">
+                  <NumberFlow
+                    locales="en-US"
+                    value={c.hedgeMarginUsd}
+                    format={{ style: 'currency', currency: 'USD', maximumFractionDigits: 0 }}
+                  />
+                </span>
+                <span className="text-[11px] text-[#71717A]">{fmtNum(c.effectiveLeverage, 2)}x</span>
+              </div>
+              <div className="mt-2.5 flex items-center justify-between text-[11px] font-mono-num text-[#71717A]">
+                <span>IMR min {fmtUsd(c.minInitialMarginUsd)}</span>
+                <span className="text-[#A1A1AA]">
+                  {fmtPct((c.hedgeMarginUsd / Math.max(1, c.shortNotionalUsd)) * 100, 0)} not.
+                </span>
+              </div>
+            </>
           ) : (
-            <Flame className="h-4 w-4 text-orange-400" />
+            <>
+              <div className="mt-2.5 text-[28px] leading-none font-semibold tracking-tight font-mono-num text-[#FAFAFA]">
+                <NumberFlow
+                  locales="en-US"
+                  value={c.stakedLitUsd}
+                  format={{ style: 'currency', currency: 'USD', maximumFractionDigits: 0 }}
+                />
+              </div>
+              <div className="mt-2.5 flex items-center justify-between text-[11px] font-mono-num text-[#71717A]">
+                <span>{fmtNum(c.stakedLitQty, 0)} LIT</span>
+                <span className="text-[#A1A1AA]">{fmtPct(c.litCapitalSharePct, 1)} cap.</span>
+              </div>
+            </>
           )}
         </div>
-        {l.enabled ? (
-          <>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-bold font-mono-num text-slate-100">
-                {fmtPct(y.breakevens.breakevenFundingZeroAprPct, 1)}
-              </span>
-              <span className="text-[11px] text-slate-500">{t.kpiZeroApr}</span>
-            </div>
-            <div className="mt-1.5 flex items-center justify-between text-xs font-mono-num text-slate-400">
-              <span>
-                {t.kpiBeatsRf}: {fmtPct(y.breakevens.breakevenFundingRiskFreeAprPct, 1)}
-              </span>
-              {l.monthlyTopUpUsd > 0 ? (
-                <span className="text-rose-300">
-                  {t.kpiMonthlyTopUp}: {fmtUsd(l.monthlyTopUpUsd)}
+
+        {/* 5. Liquidation / Risk Level */}
+        <div className="p-5 sm:col-span-2 lg:col-span-1">
+          <div className="flex items-center justify-between gap-1.5 text-[11px] font-medium text-[#8E8E98]">
+            <span>{t.kpiLiq}</span>
+            <StatusPill tone={riskTone(l.riskRating)}>{t[`risk_${l.riskRating}`]}</StatusPill>
+          </div>
+          {l.enabled ? (
+            <>
+              <div className="mt-2.5 flex items-baseline gap-1.5 font-mono-num">
+                <span className="text-[28px] leading-none font-semibold tracking-tight text-[#F87171]">
+                  <NumberFlow
+                    locales="en-US"
+                    value={l.partialLiqPrice ?? 0}
+                    format={{ style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 3 }}
+                  />
                 </span>
-              ) : (
-                <span className="text-emerald-400">Funding +</span>
-              )}
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="mt-2 text-2xl font-bold font-mono-num text-emerald-300">
-              {fmtPct(y.discounts.excessYieldImpliedLitDiscountPct, 1)}
-            </div>
-            <div className="mt-1.5 text-xs text-slate-400">
-              {t.discExcessBe} ({p.horizonDays}
-              {t.daysUnit})
-            </div>
-          </>
-        )}
+                <span className="text-xs font-medium text-[#F87171]/80">
+                  {fmtPct(l.partialLiqMovePct, 1, true)}
+                </span>
+              </div>
+              <div className="mt-2.5 flex items-center justify-between text-[11px] font-mono-num text-[#71717A]">
+                <span>BE fund {fmtPct(y.breakevens.breakevenFundingZeroAprPct, 0)}</span>
+                <span
+                  className={
+                    (l.horizonEndPartialLiqMovePct ?? 0) <= 5 ? 'text-[#F87171]' : 'text-[#A1A1AA]'
+                  }
+                >
+                  End {fmtPct(l.horizonEndPartialLiqMovePct, 1, true)}
+                </span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="mt-2.5 text-lg font-medium text-[#A1A1AA]">{t.kpiNoHedge}</div>
+              <div className="mt-2.5 flex items-center justify-between text-[11px] font-mono-num text-[#71717A]">
+                <span>−10% LIT recov.</span>
+                <span className="text-[#A1A1AA]">
+                  {y.breakevens.daysToRecoverTenPctLitDrop !== null
+                    ? `${fmtNum(y.breakevens.daysToRecoverTenPctLitDrop, 0)}${t.daysUnit}`
+                    : '—'}
+                </span>
+              </div>
+            </>
+          )}
+        </div>
       </div>
-    </div>
+    </section>
   );
 };

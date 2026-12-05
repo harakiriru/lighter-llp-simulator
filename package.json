@@ -25,10 +25,19 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@number-flow/react": "^0.6.2",
+    "@radix-ui/react-collapsible": "^1.2.2",
+    "@radix-ui/react-slider": "^1.6.2",
+    "@radix-ui/react-switch": "^1.4.2",
+    "@radix-ui/react-tabs": "^1.2.2",
+    "@radix-ui/react-tooltip": "^1.4.2",
+    "@tanstack/react-table": "^8.21.3",
+    "clsx": "^2.1.1",
+    "echarts": "^6.1.0",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "recharts": "^2.15.3"
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.8",

@@ -1,20 +1,14 @@
 import React, { useMemo } from 'react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import type { ColumnDef } from '@tanstack/react-table';
+import type { EChartsCoreOption } from 'echarts/core';
 import { buildComparisonMatrix } from '../engine';
-import type { SimulationResult } from '../engine';
+import type { SimulationResult, StrategyComparisonRow } from '../engine';
 import type { Lang } from '../i18n/translations';
 import { TRANSLATIONS } from '../i18n/translations';
 import { fmtNum, fmtPct, fmtPrice, fmtSignedUsd, fmtUsd } from '../utils/format';
+import { BASE_TOOLTIP, CHART_THEME, EChart } from './charts/EChart';
+import { DataTable } from './ui/DataTable';
+import { StatusPill, Surface } from './ui/primitives';
 
 interface OverviewTabProps {
   result: SimulationResult;
@@ -27,50 +21,156 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ result, lang }) => {
 
   const comparison = useMemo(() => buildComparisonMatrix(p), [p]);
 
-  const waterfallData = [
-    { name: t.wfLlp, value: y.llpYieldAnnualUsd, color: '#10b981' },
-    { name: t.wfStake, value: y.stakingYieldAnnualUsd, color: '#22d3ee' },
-    {
-      name: t.wfFunding,
-      value: y.fundingAnnualUsd,
-      color: y.fundingAnnualUsd >= 0 ? '#34d399' : '#f43f5e',
-    },
-    ...(c.rebalanceReserveUsd > 0
-      ? [{ name: t.wfReserve, value: y.reserveYieldAnnualUsd, color: '#818cf8' }]
-      : []),
-    ...(y.annualizedFrictionUsd > 0.01
-      ? [{ name: t.wfFriction, value: -y.annualizedFrictionUsd, color: '#f59e0b' }]
-      : []),
-    {
-      name: t.wfNet,
-      value: y.netAnnualUsd,
-      color: y.netAnnualUsd >= 0 ? '#38bdf8' : '#e11d48',
-    },
-  ];
+  // True ECharts Waterfall Chart (floating steps from 0 -> LLP -> +Staking -> +/-Funding -> -Friction -> Net Total)
+  const waterfallOption = useMemo<EChartsCoreOption>(() => {
+    const steps: Array<{ label: string; delta: number; isTotal?: boolean }> = [
+      { label: t.wfLlp, delta: y.llpYieldAnnualUsd },
+      { label: t.wfStake, delta: y.stakingYieldAnnualUsd },
+    ];
+    if (result.liquidation.enabled) {
+      steps.push({ label: t.wfFunding, delta: y.fundingAnnualUsd });
+    }
+    if (c.rebalanceReserveUsd > 0 && y.reserveYieldAnnualUsd > 0.01) {
+      steps.push({ label: t.wfReserve, delta: y.reserveYieldAnnualUsd });
+    }
+    if (y.annualizedFrictionUsd > 0.5) {
+      steps.push({ label: t.wfFriction, delta: -y.annualizedFrictionUsd });
+    }
+    steps.push({ label: t.wfNet, delta: y.netAnnualUsd, isTotal: true });
+
+    let running = 0;
+    const baseData: number[] = [];
+    const barData: Array<{ value: number; itemStyle: { color: string; borderRadius: number[] } }> = [];
+
+    for (const step of steps) {
+      if (step.isTotal) {
+        baseData.push(Math.min(0, step.delta));
+        barData.push({
+          value: Math.abs(step.delta),
+          itemStyle: {
+            color: step.delta >= 0 ? CHART_THEME.accent : CHART_THEME.negative,
+            borderRadius: step.delta >= 0 ? [5, 5, 0, 0] : [0, 0, 5, 5],
+          },
+        });
+      } else {
+        const start = running;
+        const end = running + step.delta;
+        running = end;
+        const low = Math.min(start, end);
+        baseData.push(low);
+        barData.push({
+          value: Math.abs(step.delta),
+          itemStyle: {
+            color: step.delta >= 0 ? CHART_THEME.positive : CHART_THEME.negative,
+            borderRadius: [4, 4, 4, 4],
+          },
+        });
+      }
+    }
+
+    return {
+      backgroundColor: 'transparent',
+      grid: { top: 24, right: 16, bottom: 30, left: 56 },
+      tooltip: {
+        ...BASE_TOOLTIP,
+        trigger: 'axis',
+        axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(255,255,255,0.03)' } },
+        formatter: (paramsList: unknown) => {
+          const list = Array.isArray(paramsList) ? paramsList : [];
+          const idx = list[0]?.dataIndex ?? 0;
+          const step = steps[idx];
+          if (!step) return '';
+          const color = step.isTotal
+            ? CHART_THEME.accent
+            : step.delta >= 0
+              ? CHART_THEME.positive
+              : CHART_THEME.negative;
+          return `<div style="font-size:11px;color:#A1A1AA;margin-bottom:4px">${step.label}</div>
+                  <div style="font-family:${CHART_THEME.monoFont};font-size:14px;font-weight:600;color:${color}">
+                    ${fmtSignedUsd(step.delta, 2)} / yr
+                  </div>`;
+        },
+      },
+      xAxis: {
+        type: 'category',
+        data: steps.map((s) => s.label),
+        axisLine: { lineStyle: { color: CHART_THEME.axisLine } },
+        axisTick: { show: false },
+        axisLabel: {
+          interval: 0,
+          color: CHART_THEME.textSecondary,
+          fontSize: 10.5,
+          fontFamily: CHART_THEME.sansFont,
+        },
+      },
+      yAxis: {
+        type: 'value',
+        splitLine: { lineStyle: { color: CHART_THEME.gridLine } },
+        axisLabel: {
+          color: CHART_THEME.textMuted,
+          fontSize: 11,
+          fontFamily: CHART_THEME.monoFont,
+          formatter: (val: number) => (val === 0 ? '$0' : `${val > 0 ? '' : '-'}$${Math.abs(Math.round(val))}`),
+        },
+      },
+      series: [
+        {
+          name: 'Base',
+          type: 'bar',
+          stack: 'wf',
+          silent: true,
+          itemStyle: { color: 'transparent' },
+          data: baseData,
+        },
+        {
+          name: 'Cashflow',
+          type: 'bar',
+          stack: 'wf',
+          barMaxWidth: 44,
+          data: barData,
+          label: {
+            show: true,
+            position: 'top',
+            distance: 6,
+            fontFamily: CHART_THEME.monoFont,
+            fontSize: 11,
+            color: CHART_THEME.textSecondary,
+            formatter: (paramsObj: { dataIndex: number }) => {
+              const s = steps[paramsObj.dataIndex];
+              return s ? fmtSignedUsd(s.delta, 0) : '';
+            },
+          },
+        },
+      ],
+    };
+  }, [c.rebalanceReserveUsd, result.liquidation.enabled, t, y]);
 
   const allocationSegments = [
     {
       label: t.capLlp,
+      sub: `${fmtPct(c.llpCapitalEfficiencyPct, 1)}`,
       usd: c.llpDepositUsd,
       pct: c.llpCapitalEfficiencyPct,
-      color: 'bg-emerald-500',
-      dot: 'bg-emerald-400',
+      bar: 'bg-[#FAFAFA]',
+      dot: 'bg-[#FAFAFA]',
     },
     {
-      label: `${t.capLit} (${fmtNum(c.stakedLitQty, 1)} LIT)`,
+      label: `${t.capLit} (${fmtNum(c.stakedLitQty, 0)} LIT)`,
+      sub: `${fmtPct(c.litCapitalSharePct, 1)}`,
       usd: c.stakedLitUsd,
       pct: c.litCapitalSharePct,
-      color: 'bg-cyan-500',
-      dot: 'bg-cyan-400',
+      bar: 'bg-[#3B82F6]',
+      dot: 'bg-[#3B82F6]',
     },
     ...(c.hedgeMarginUsd > 0
       ? [
           {
             label: `${t.capMargin} (${fmtNum(c.effectiveLeverage, 2)}x)`,
+            sub: `${fmtPct(c.marginCapitalSharePct, 1)}`,
             usd: c.hedgeMarginUsd,
             pct: c.marginCapitalSharePct,
-            color: 'bg-amber-500',
-            dot: 'bg-amber-400',
+            bar: 'bg-[#71717A]',
+            dot: 'bg-[#71717A]',
           },
         ]
       : []),
@@ -78,253 +178,232 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ result, lang }) => {
       ? [
           {
             label: t.capReserve,
+            sub: `${fmtPct(c.reserveCapitalSharePct, 1)}`,
             usd: c.rebalanceReserveUsd,
             pct: c.reserveCapitalSharePct,
-            color: 'bg-indigo-500',
-            dot: 'bg-indigo-400',
+            bar: 'bg-[#3F3F46]',
+            dot: 'bg-[#52525B]',
           },
         ]
       : []),
   ];
 
+  // TanStack Table column definitions (sortable!)
+  const columns = useMemo<ColumnDef<StrategyComparisonRow, unknown>[]>(
+    () => [
+      {
+        accessorKey: 'labelKey',
+        header: t.colStrategy,
+        enableSorting: false,
+        cell: ({ row }) => {
+          const item = row.original;
+          const label = t[`strat_${item.labelKey}` as keyof typeof t];
+          return (
+            <span className="flex items-center gap-2">
+              <span>{label}</span>
+              {item.id === 'current' && <StatusPill tone="accent">ACTIVE</StatusPill>}
+            </span>
+          );
+        },
+      },
+      {
+        accessorKey: 'totalCapitalUsd',
+        header: t.colTotalCap,
+        cell: ({ getValue }) => fmtUsd(Number(getValue())),
+      },
+      {
+        accessorKey: 'hedgeMarginUsd',
+        header: t.colMargin,
+        cell: ({ row }) =>
+          row.original.hedgeEnabled ? fmtUsd(row.original.hedgeMarginUsd) : <span className="text-[#52525B]">—</span>,
+      },
+      {
+        accessorKey: 'llpCapitalEfficiencyPct',
+        header: t.colCapEff,
+        cell: ({ getValue }) => <span className="text-[#FAFAFA]">{fmtPct(Number(getValue()), 1)}</span>,
+      },
+      {
+        accessorKey: 'aprDiscountPct',
+        header: t.colAprDisc,
+        cell: ({ getValue }) => <span className="text-[#A1A1AA]">−{fmtPct(Number(getValue()), 1)}</span>,
+      },
+      {
+        accessorKey: 'netBlendedAprPct',
+        header: t.colNetApr,
+        cell: ({ getValue }) => {
+          const v = Number(getValue());
+          return (
+            <span
+              className={`font-semibold ${
+                v >= p.riskFreeAprPct
+                  ? 'text-[#34D399]'
+                  : v >= 0
+                    ? 'text-[#FAFAFA]'
+                    : 'text-[#F87171]'
+              }`}
+            >
+              {fmtPct(v, 2, true)}
+            </span>
+          );
+        },
+      },
+      {
+        accessorKey: 'partialLiqMovePct',
+        header: t.colPartialLiq,
+        cell: ({ getValue }) => {
+          const v = getValue() as number | null;
+          if (v === null) return <span className="text-[#52525B]">—</span>;
+          return (
+            <span
+              className={
+                v < 15
+                  ? 'font-semibold text-[#F87171]'
+                  : v < 35
+                    ? 'text-[#FBBF24]'
+                    : 'text-[#A1A1AA]'
+              }
+            >
+              {fmtPct(v, 1, true)}
+            </span>
+          );
+        },
+      },
+      {
+        accessorKey: 'horizonEndPartialLiqMovePct',
+        header: t.colEndLiq,
+        cell: ({ getValue }) => {
+          const v = getValue() as number | null;
+          if (v === null) return <span className="text-[#52525B]">—</span>;
+          return (
+            <span className={v <= 5 ? 'font-semibold text-[#F87171]' : 'text-[#71717A]'}>
+              {fmtPct(v, 1, true)}
+            </span>
+          );
+        },
+      },
+    ],
+    [p.riskFreeAprPct, t]
+  );
+
   return (
-    <div className="space-y-4">
-      {/* Capital Allocation Stacked Bar */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0d121a] p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-100">{t.capAllocTitle}</h3>
-          <span className="text-xs font-mono-num text-slate-400">
-            {t.kpiTotalCap}: <strong className="text-slate-100">{fmtUsd(c.totalCapitalUsd)}</strong>
+    <div className="space-y-6">
+      {/* 1. Capital Allocation Strip */}
+      <Surface>
+        <div className="mb-3.5 flex items-baseline justify-between gap-2">
+          <h3 className="text-[13px] font-medium text-[#FAFAFA]">{t.capAllocTitle}</h3>
+          <span className="font-mono-num text-xs text-[#8E8E98]">
+            {t.kpiTotalCap} <strong className="text-[#FAFAFA]">{fmtUsd(c.totalCapitalUsd)}</strong>
           </span>
         </div>
 
-        <div className="flex h-5 w-full overflow-hidden rounded-lg bg-slate-900">
+        <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-[#18181B]">
           {allocationSegments.map((seg) => (
             <div
               key={seg.label}
-              style={{ width: `${Math.max(1, seg.pct)}%` }}
-              className={`${seg.color} transition-all duration-300`}
-              title={`${seg.label}: ${fmtUsd(seg.usd)} (${fmtPct(seg.pct, 1)})`}
+              style={{ width: `${Math.max(1.5, seg.pct)}%` }}
+              className={`${seg.bar} transition-all duration-300 first:rounded-l-full last:rounded-r-full`}
+              title={`${seg.label}: ${fmtUsd(seg.usd)} (${seg.sub})`}
             />
           ))}
         </div>
 
         <div
-          className={`mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 ${
+          className={`mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 ${
             allocationSegments.length >= 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
           }`}
         >
           {allocationSegments.map((seg) => (
-            <div
-              key={seg.label}
-              className="rounded-lg border border-slate-800/80 bg-[#070a0f] px-3 py-2 text-xs"
-            >
-              <div className="flex items-center gap-2 text-slate-400">
-                <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${seg.dot}`} />
-                <span className="leading-snug">{seg.label}</span>
+            <div key={seg.label} className="space-y-1">
+              <div className="flex items-center gap-2 text-[11px] text-[#8E8E98]">
+                <span className={`h-2 w-2 shrink-0 rounded-full ${seg.dot}`} />
+                <span>{seg.label}</span>
               </div>
-              <div className="mt-1 flex items-baseline justify-between font-mono-num">
-                <span className="text-sm font-semibold text-slate-100">{fmtUsd(seg.usd)}</span>
-                <span className="text-slate-400">{fmtPct(seg.pct, 1)}</span>
+              <div className="flex items-baseline gap-2 font-mono-num">
+                <span className="text-base font-semibold text-[#FAFAFA]">{fmtUsd(seg.usd)}</span>
+                <span className="text-[11px] text-[#71717A]">{seg.sub}</span>
               </div>
             </div>
           ))}
         </div>
+      </Surface>
+
+      {/* 2. Waterfall Chart + Editorial Discount Breakdown */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <Surface className="xl:col-span-7">
+          <div className="mb-2 flex items-baseline justify-between">
+            <h3 className="text-[13px] font-medium text-[#FAFAFA]">{t.yieldWaterfallTitle}</h3>
+            <span className="font-mono-num text-[11px] text-[#71717A]">
+              {lang === 'ru' ? 'При флэт-цене LIT' : 'Flat LIT price'}
+            </span>
+          </div>
+          <EChart option={waterfallOption} height={270} />
+        </Surface>
+
+        <Surface className="flex flex-col justify-between xl:col-span-5">
+          <div>
+            <h3 className="mb-4 text-[13px] font-medium text-[#FAFAFA]">{t.discountBoxTitle}</h3>
+            <dl className="divide-y divide-white/[0.06] text-xs">
+              <div className="flex items-center justify-between py-2.5">
+                <dt className="text-[#8E8E98]">{t.discHeadlineApr}</dt>
+                <dd className="font-mono-num font-medium text-[#FAFAFA]">{fmtPct(p.llpAprPct, 2)}</dd>
+              </div>
+              <div className="flex items-center justify-between py-2.5">
+                <dt className="text-[#8E8E98]">{t.discEffectiveApr}</dt>
+                <dd
+                  className={`font-mono-num font-semibold ${
+                    y.netBlendedAprPct >= 0 ? 'text-[#34D399]' : 'text-[#F87171]'
+                  }`}
+                >
+                  {fmtPct(y.netBlendedAprPct, 2, true)}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between py-2.5">
+                <dt className="text-[#8E8E98]">{t.discHaircutPp}</dt>
+                <dd className="font-mono-num text-[#D4D4D8]">
+                  −{fmtNum(y.discounts.aprHaircutPp, 2)} pp
+                </dd>
+              </div>
+              <div className="flex items-center justify-between py-2.5">
+                <dt className="text-[#8E8E98]">{t.discRelativePct}</dt>
+                <dd className="font-mono-num font-medium text-[#FBBF24]">
+                  −{fmtPct(y.discounts.aprDiscountPct, 1)}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between py-2.5">
+                <dt className="text-[#8E8E98]">{t.discUnhedgedBe}</dt>
+                <dd className="font-mono-num text-[#FAFAFA]">
+                  −{fmtPct(y.discounts.unhedgedBreakevenDropPct, 1)}{' '}
+                  <span className="text-[#71717A]">({fmtPrice(y.discounts.unhedgedBreakevenLitPrice, 2)})</span>
+                </dd>
+              </div>
+              <div className="flex items-center justify-between pt-2.5">
+                <dt className="text-[#8E8E98]">{t.discExcessBe}</dt>
+                <dd className="font-mono-num text-[#A1A1AA]">
+                  −{fmtPct(y.discounts.excessYieldImpliedLitDiscountPct, 1)}{' '}
+                  <span className="text-[#63636E]">({fmtPrice(y.discounts.excessYieldImpliedLitPrice, 2)})</span>
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </Surface>
       </div>
 
-      {/* Yield Waterfall + Discount Breakdown */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="rounded-xl border border-slate-800/90 bg-[#0d121a] p-4 lg:col-span-7">
-          <h3 className="mb-3 text-sm font-semibold text-slate-100">{t.yieldWaterfallTitle}</h3>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={waterfallData} margin={{ top: 10, right: 12, left: 4, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fill: '#94a3b8', fontSize: 11 }}
-                  axisLine={{ stroke: '#1e293b' }}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: '#94a3b8', fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => `$${Math.round(v)}`}
-                />
-                <Tooltip
-                  cursor={{ fill: 'rgba(148,163,184,0.08)' }}
-                  contentStyle={{
-                    backgroundColor: '#0b1018',
-                    borderColor: '#334155',
-                    borderRadius: '0.5rem',
-                    fontSize: '12px',
-                  }}
-                  formatter={(v: number) => [fmtSignedUsd(v, 2), 'USD/yr']}
-                />
-                <ReferenceLine y={0} stroke="#475569" />
-                <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={54}>
-                  {waterfallData.map((entry, idx) => (
-                    <Cell key={idx} fill={entry.color} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Discount & Subsidy Summary Card */}
-        <div className="rounded-xl border border-slate-800/90 bg-[#0d121a] p-4 lg:col-span-5">
-          <h3 className="mb-3 text-sm font-semibold text-slate-100">{t.discountBoxTitle}</h3>
-          <div className="space-y-2.5 text-xs">
-            <div className="flex items-center justify-between border-b border-slate-800/70 pb-2">
-              <span className="text-slate-400">{t.discHeadlineApr}</span>
-              <span className="font-mono-num font-semibold text-emerald-300">
-                {fmtPct(p.llpAprPct, 2)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between border-b border-slate-800/70 pb-2">
-              <span className="text-slate-400">{t.discEffectiveApr}</span>
-              <span
-                className={`font-mono-num font-semibold ${
-                  y.netBlendedAprPct >= 0 ? 'text-cyan-300' : 'text-rose-400'
-                }`}
-              >
-                {fmtPct(y.netBlendedAprPct, 2, true)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between border-b border-slate-800/70 pb-2">
-              <span className="text-slate-400">{t.discHaircutPp}</span>
-              <span className="font-mono-num font-semibold text-amber-300">
-                -{fmtNum(y.discounts.aprHaircutPp, 2)} pp
-              </span>
-            </div>
-            <div className="flex items-center justify-between border-b border-slate-800/70 pb-2">
-              <span className="text-slate-400">{t.discRelativePct}</span>
-              <span className="font-mono-num font-semibold text-amber-300">
-                -{fmtPct(y.discounts.aprDiscountPct, 1)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between border-b border-slate-800/70 pb-2">
-              <span className="text-slate-400">{t.discUnhedgedBe}</span>
-              <span className="font-mono-num font-semibold text-emerald-400">
-                -{fmtPct(y.discounts.unhedgedBreakevenDropPct, 1)} (
-                {fmtPrice(y.discounts.unhedgedBreakevenLitPrice, 3)})
-              </span>
-            </div>
-            <div className="flex items-center justify-between pt-0.5">
-              <span className="text-slate-400">{t.discExcessBe}</span>
-              <span className="font-mono-num font-semibold text-emerald-300">
-                -{fmtPct(y.discounts.excessYieldImpliedLitDiscountPct, 1)} (
-                {fmtPrice(y.discounts.excessYieldImpliedLitPrice, 3)})
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Strategy Matrix Table */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0d121a] p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-slate-100">{t.compTitle}</h3>
-          <span className="text-xs font-mono-num text-slate-400">
-            LLP = {fmtUsd(c.llpDepositUsd)} | {fmtNum(c.stakedLitQty, 1)} LIT
+      {/* 3. Sortable TanStack Table Strategy Matrix */}
+      <Surface>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-[13px] font-medium text-[#FAFAFA]">{t.compTitle}</h3>
+          <span className="font-mono-num text-[11px] text-[#71717A]">
+            LLP {fmtUsd(c.llpDepositUsd)} · {fmtNum(c.stakedLitQty, 0)} LIT ·{' '}
+            {lang === 'ru' ? 'клик по столбцу для сортировки' : 'click headers to sort'}
           </span>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-800 text-slate-400">
-                <th className="py-2 pr-3 font-medium">{t.colStrategy}</th>
-                <th className="px-2 py-2 text-right font-medium">{t.colTotalCap}</th>
-                <th className="px-2 py-2 text-right font-medium">{t.colMargin}</th>
-                <th className="px-2 py-2 text-right font-medium">{t.colCapEff}</th>
-                <th className="px-2 py-2 text-right font-medium">{t.colAprDisc}</th>
-                <th className="px-2 py-2 text-right font-medium">{t.colNetApr}</th>
-                <th className="px-2 py-2 text-right font-medium">{t.colPartialLiq}</th>
-                <th className="px-2 py-2 text-right font-medium">{t.colCloseOut}</th>
-                <th className="pl-2 py-2 text-right font-medium">{t.colEndLiq}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60 font-mono-num">
-              {comparison.map((row) => {
-                const isCurrent = row.id === 'current';
-                const labelKey = `strat_${row.labelKey}` as keyof typeof t;
-                return (
-                  <tr
-                    key={row.id}
-                    className={
-                      isCurrent
-                        ? 'bg-emerald-500/10 text-slate-100'
-                        : 'text-slate-300 hover:bg-slate-800/30'
-                    }
-                  >
-                    <td className="py-2.5 pr-3 font-sans font-medium">
-                      {t[labelKey]}
-                      {isCurrent && (
-                        <span className="ml-2 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                          ACTIVE
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-2 py-2.5 text-right">{fmtUsd(row.totalCapitalUsd)}</td>
-                    <td className="px-2 py-2.5 text-right">
-                      {row.hedgeEnabled ? fmtUsd(row.hedgeMarginUsd) : '—'}
-                    </td>
-                    <td className="px-2 py-2.5 text-right text-cyan-300">
-                      {fmtPct(row.llpCapitalEfficiencyPct, 1)}
-                    </td>
-                    <td className="px-2 py-2.5 text-right text-amber-300">
-                      -{fmtPct(row.aprDiscountPct, 1)}
-                    </td>
-                    <td
-                      className={`px-2 py-2.5 text-right font-semibold ${
-                        row.netBlendedAprPct >= p.riskFreeAprPct
-                          ? 'text-emerald-400'
-                          : row.netBlendedAprPct >= 0
-                            ? 'text-amber-300'
-                            : 'text-rose-400'
-                      }`}
-                    >
-                      {fmtPct(row.netBlendedAprPct, 2, true)}
-                    </td>
-                    <td
-                      className={`px-2 py-2.5 text-right ${
-                        row.partialLiqMovePct === null
-                          ? 'text-slate-500'
-                          : row.partialLiqMovePct < 15
-                            ? 'text-rose-400 font-semibold'
-                            : row.partialLiqMovePct < 35
-                              ? 'text-amber-300'
-                              : 'text-emerald-300'
-                      }`}
-                    >
-                      {row.partialLiqMovePct !== null ? fmtPct(row.partialLiqMovePct, 1, true) : '—'}
-                    </td>
-                    <td className="px-2 py-2.5 text-right text-slate-400">
-                      {row.closeOutMovePct !== null ? fmtPct(row.closeOutMovePct, 1, true) : '—'}
-                    </td>
-                    <td
-                      className={`pl-2 py-2.5 text-right ${
-                        row.horizonEndPartialLiqMovePct === null
-                          ? 'text-slate-500'
-                          : row.horizonEndPartialLiqMovePct <= 5
-                            ? 'text-rose-400 font-semibold'
-                            : 'text-slate-300'
-                      }`}
-                    >
-                      {row.horizonEndPartialLiqMovePct !== null
-                        ? fmtPct(row.horizonEndPartialLiqMovePct, 1, true)
-                        : '—'}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        <DataTable
+          data={comparison}
+          columns={columns}
+          highlightRow={(row) => row.id === 'current'}
+        />
+      </Surface>
     </div>
   );
 };

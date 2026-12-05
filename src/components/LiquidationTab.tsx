@@ -1,23 +1,15 @@
 import React, { useMemo } from 'react';
-import { AlertTriangle, ShieldAlert } from 'lucide-react';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ComposedChart,
-  Legend,
-  Line,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import type { ColumnDef } from '@tanstack/react-table';
+import type { EChartsCoreOption } from 'echarts/core';
+import { AlertTriangle, ShieldOff } from 'lucide-react';
 import { buildFundingDecaySeries, buildPumpSurvivalFrontier } from '../engine';
-import type { SimulationResult } from '../engine';
+import type { PumpSurvivalPoint, SimulationResult } from '../engine';
 import type { Lang } from '../i18n/translations';
 import { TRANSLATIONS } from '../i18n/translations';
 import { fmtNum, fmtPct, fmtPrice, fmtUsd } from '../utils/format';
+import { BASE_TOOLTIP, CHART_THEME, EChart } from './charts/EChart';
+import { DataTable } from './ui/DataTable';
+import { StatusPill, Surface } from './ui/primitives';
 
 interface LiquidationTabProps {
   result: SimulationResult;
@@ -31,251 +23,311 @@ export const LiquidationTab: React.FC<LiquidationTabProps> = ({ result, lang }) 
   const frontier = useMemo(() => buildPumpSurvivalFrontier(p), [p]);
   const decay = useMemo(() => buildFundingDecaySeries(p), [p]);
 
+  const decayOption = useMemo<EChartsCoreOption>(() => {
+    return {
+      backgroundColor: 'transparent',
+      grid: { top: 34, right: 18, bottom: 30, left: 52 },
+      tooltip: {
+        ...BASE_TOOLTIP,
+        trigger: 'axis',
+        axisPointer: { type: 'line', lineStyle: { color: 'rgba(255,255,255,0.18)', type: 'dashed' } },
+        formatter: (paramsList: unknown) => {
+          const list = Array.isArray(paramsList) ? paramsList : [];
+          if (!list.length) return '';
+          const idx = list[0].dataIndex ?? 0;
+          const pt = decay[idx];
+          if (!pt) return '';
+          return `<div style="font-family:${CHART_THEME.monoFont};font-size:11px;color:#FAFAFA;margin-bottom:4px">Day ${pt.day} · Margin ${fmtUsd(pt.remainingMarginUsd, 0)}</div>
+            <div style="font-family:${CHART_THEME.monoFont};font-size:12px;color:#F87171">Partial Liq: ${fmtPrice(pt.partialLiqPrice, 3)} (${fmtPct(pt.partialLiqMovePct, 1, true)})</div>
+            <div style="font-family:${CHART_THEME.monoFont};font-size:12px;color:#A1A1AA;margin-top:2px">Close-Out: ${fmtPrice(pt.closeOutPrice, 3)} (${fmtPct(pt.closeOutMovePct, 1, true)})</div>`;
+        },
+      },
+      legend: {
+        top: 0,
+        right: 8,
+        itemWidth: 14,
+        itemHeight: 3,
+        textStyle: { color: CHART_THEME.textSecondary, fontSize: 11 },
+      },
+      xAxis: {
+        type: 'category',
+        data: decay.map((d) => `${d.day}d`),
+        axisLine: { lineStyle: { color: CHART_THEME.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { color: CHART_THEME.textMuted, fontSize: 11, fontFamily: CHART_THEME.monoFont },
+      },
+      yAxis: {
+        type: 'value',
+        splitLine: { lineStyle: { color: CHART_THEME.gridLine } },
+        axisLabel: {
+          color: CHART_THEME.textMuted,
+          fontSize: 11,
+          fontFamily: CHART_THEME.monoFont,
+          formatter: (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(0)}%`,
+        },
+      },
+      series: [
+        {
+          name: lang === 'ru' ? 'Запас до част. ликв.' : 'Partial Liq Buffer',
+          type: 'line',
+          showSymbol: false,
+          smooth: 0.15,
+          lineStyle: { width: 2.2, color: CHART_THEME.negative },
+          itemStyle: { color: CHART_THEME.negative },
+          areaStyle: {
+            color: {
+              type: 'linear',
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: 'rgba(248, 113, 113, 0.22)' },
+                { offset: 1, color: 'rgba(248, 113, 113, 0.01)' },
+              ],
+            },
+          },
+          data: decay.map((d) => Number(d.partialLiqMovePct.toFixed(2))),
+          markLine: {
+            silent: true,
+            symbol: ['none', 'none'],
+            data: [
+              {
+                yAxis: 0,
+                lineStyle: { color: CHART_THEME.negative, type: 'dashed', width: 1.2 },
+                label: {
+                  show: true,
+                  formatter: lang === 'ru' ? 'Цена входа LIT (0%)' : 'Entry Price (0%)',
+                  color: '#FCA5A5',
+                  fontFamily: CHART_THEME.monoFont,
+                  fontSize: 10,
+                  position: 'insideEndTop',
+                },
+              },
+            ],
+          },
+        },
+        {
+          name: lang === 'ru' ? 'Запас до Close-Out' : 'Close-Out Buffer',
+          type: 'line',
+          showSymbol: false,
+          smooth: 0.15,
+          lineStyle: { width: 1.5, color: '#71717A', type: 'dashed' },
+          itemStyle: { color: '#71717A' },
+          data: decay.map((d) => Number(d.closeOutMovePct.toFixed(2))),
+        },
+      ],
+    };
+  }, [decay, lang]);
+
+  const frontierOption = useMemo<EChartsCoreOption>(() => {
+    return {
+      backgroundColor: 'transparent',
+      grid: { top: 36, right: 52, bottom: 30, left: 52 },
+      tooltip: {
+        ...BASE_TOOLTIP,
+        trigger: 'axis',
+        axisPointer: { type: 'cross', lineStyle: { color: 'rgba(255,255,255,0.16)' } },
+      },
+      legend: {
+        top: 0,
+        right: 8,
+        itemWidth: 14,
+        itemHeight: 3,
+        textStyle: { color: CHART_THEME.textSecondary, fontSize: 11 },
+      },
+      xAxis: {
+        type: 'category',
+        data: frontier.map((pt) => `+${pt.targetPumpPct}%`),
+        axisLine: { lineStyle: { color: CHART_THEME.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { color: CHART_THEME.textMuted, fontSize: 11, fontFamily: CHART_THEME.monoFont },
+      },
+      yAxis: [
+        {
+          type: 'value',
+          splitLine: { lineStyle: { color: CHART_THEME.gridLine } },
+          axisLabel: {
+            color: CHART_THEME.textMuted,
+            fontSize: 11,
+            fontFamily: CHART_THEME.monoFont,
+            formatter: (v: number) => `${v}%`,
+          },
+        },
+        {
+          type: 'value',
+          splitLine: { show: false },
+          axisLabel: {
+            color: CHART_THEME.positive,
+            fontSize: 11,
+            fontFamily: CHART_THEME.monoFont,
+            formatter: (v: number) => `${v.toFixed(0)}%`,
+          },
+        },
+      ],
+      series: [
+        {
+          name: lang === 'ru' ? 'Маржа (% от шорта)' : 'Margin (% Notional)',
+          type: 'bar',
+          yAxisIndex: 0,
+          barMaxWidth: 24,
+          itemStyle: { color: 'rgba(255, 255, 255, 0.14)', borderRadius: [4, 4, 0, 0] },
+          data: frontier.map((pt) => Number(pt.requiredMarginPctOfNotional.toFixed(1))),
+        },
+        {
+          name: lang === 'ru' ? 'Эффективность капитала' : 'Capital Efficiency',
+          type: 'line',
+          yAxisIndex: 0,
+          smooth: 0.2,
+          showSymbol: false,
+          lineStyle: { width: 2, color: CHART_THEME.accent },
+          itemStyle: { color: CHART_THEME.accent },
+          data: frontier.map((pt) => Number(pt.llpCapitalEfficiencyPct.toFixed(1))),
+        },
+        {
+          name: lang === 'ru' ? 'Чистый APR' : 'Net Blended APR',
+          type: 'line',
+          yAxisIndex: 1,
+          smooth: 0.2,
+          symbolSize: 5,
+          lineStyle: { width: 2.2, color: CHART_THEME.positive },
+          itemStyle: { color: CHART_THEME.positive },
+          data: frontier.map((pt) => Number(pt.netBlendedAprPct.toFixed(2))),
+        },
+      ],
+    };
+  }, [frontier, lang]);
+
+  const frontierColumns = useMemo<ColumnDef<PumpSurvivalPoint, unknown>[]>(
+    () => [
+      {
+        accessorKey: 'targetPumpPct',
+        header: t.colTargetPump,
+        cell: ({ getValue }) => (
+          <span className="font-mono-num text-[#FAFAFA]">+{Number(getValue())}%</span>
+        ),
+      },
+      {
+        accessorKey: 'safeLeverage',
+        header: t.colSafeLev,
+        cell: ({ getValue }) => `${fmtNum(Number(getValue()), 2)}x`,
+      },
+      {
+        accessorKey: 'requiredMarginPctOfNotional',
+        header: t.colMarginPct,
+        cell: ({ getValue }) => fmtPct(Number(getValue()), 1),
+      },
+      {
+        accessorKey: 'requiredMarginUsd',
+        header: `${t.colMarginUsd} (${fmtUsd(c.llpDepositUsd)})`,
+        cell: ({ getValue }) => (
+          <span className="text-[#FAFAFA]">{fmtUsd(Number(getValue()))}</span>
+        ),
+      },
+      {
+        accessorKey: 'llpCapitalEfficiencyPct',
+        header: t.colEff,
+        cell: ({ getValue }) => fmtPct(Number(getValue()), 1),
+      },
+      {
+        accessorKey: 'netBlendedAprPct',
+        header: t.colApr,
+        cell: ({ getValue }) => {
+          const v = Number(getValue());
+          return (
+            <span className={v >= p.riskFreeAprPct ? 'font-semibold text-[#34D399]' : 'text-[#A1A1AA]'}>
+              {fmtPct(v, 2, true)}
+            </span>
+          );
+        },
+      },
+    ],
+    [c.llpDepositUsd, p.riskFreeAprPct, t]
+  );
+
   if (!l.enabled) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-xl border border-slate-800 bg-[#0d121a] p-12 text-center">
-        <ShieldAlert className="mb-3 h-10 w-10 text-amber-400" />
-        <p className="max-w-md text-sm text-slate-300">{t.noHedgeNotice}</p>
-      </div>
+      <Surface className="flex flex-col items-center justify-center py-16 text-center">
+        <ShieldOff className="mb-3 h-8 w-8 text-[#52525B]" />
+        <p className="max-w-md text-xs leading-relaxed text-[#8E8E98]">{t.noHedgeNotice}</p>
+      </Surface>
     );
   }
 
   return (
-    <div className="space-y-4">
-      {/* 3-Day Unstake Lockup Alert + Exact 3-Tier Lighter Thresholds */}
-      <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-4">
+    <div className="space-y-6">
+      {/* 3-Tier Lighter Liquidation Specs + 3-Day Unstake Risk Callout */}
+      <Surface className="space-y-4">
         <div className="flex items-start gap-3">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
-          <div className="space-y-2 text-xs">
-            <div className="font-semibold text-amber-200">{t.lockupWarningTitle}</div>
-            <p className="leading-relaxed text-amber-100/80">{t.lockupWarningBody}</p>
-            <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-3 font-mono-num">
-              <div className="rounded-lg border border-amber-500/25 bg-[#070a0f]/80 px-3 py-2">
-                <div className="text-[11px] text-slate-400">
-                  Partial Liq (MMR {p.mmrPct}%)
-                </div>
-                <div className="text-sm font-bold text-rose-400">
-                  {fmtPrice(l.partialLiqPrice, 4)}{' '}
-                  <span className="text-xs">({fmtPct(l.partialLiqMovePct, 1, true)})</span>
-                </div>
-              </div>
-              <div className="rounded-lg border border-amber-500/25 bg-[#070a0f]/80 px-3 py-2">
-                <div className="text-[11px] text-slate-400">
-                  Close-Out (CMR {p.cmrPct}%)
-                </div>
-                <div className="text-sm font-bold text-rose-300">
-                  {fmtPrice(l.closeOutPrice, 4)}{' '}
-                  <span className="text-xs">({fmtPct(l.closeOutMovePct, 1, true)})</span>
-                </div>
-              </div>
-              <div className="rounded-lg border border-amber-500/25 bg-[#070a0f]/80 px-3 py-2">
-                <div className="text-[11px] text-slate-400">Bankruptcy (0% Equity)</div>
-                <div className="text-sm font-bold text-slate-200">
-                  {fmtPrice(l.bankruptcyPrice, 4)}{' '}
-                  <span className="text-xs">({fmtPct(l.bankruptcyMovePct, 1, true)})</span>
-                </div>
-              </div>
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#FBBF24]" />
+          <div className="space-y-1 text-xs">
+            <div className="font-medium text-[#FAFAFA]">{t.lockupWarningTitle}</div>
+            <p className="leading-relaxed text-[#8E8E98]">{t.lockupWarningBody}</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-[#0A0A0B] sm:grid-cols-3 sm:divide-x sm:divide-y-0 font-mono-num">
+          <div className="p-3.5">
+            <div className="text-[11px] font-sans text-[#71717A]">
+              Partial Liq (MMR {p.mmrPct}%)
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-base font-semibold text-[#F87171]">
+                {fmtPrice(l.partialLiqPrice, 4)}
+              </span>
+              <span className="text-xs text-[#F87171]/80">{fmtPct(l.partialLiqMovePct, 1, true)}</span>
+            </div>
+          </div>
+          <div className="p-3.5">
+            <div className="text-[11px] font-sans text-[#71717A]">Close-Out (CMR {p.cmrPct}%)</div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-base font-semibold text-[#FAFAFA]">
+                {fmtPrice(l.closeOutPrice, 4)}
+              </span>
+              <span className="text-xs text-[#A1A1AA]">{fmtPct(l.closeOutMovePct, 1, true)}</span>
+            </div>
+          </div>
+          <div className="p-3.5">
+            <div className="text-[11px] font-sans text-[#71717A]">Bankruptcy (0% Equity)</div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-base font-semibold text-[#A1A1AA]">
+                {fmtPrice(l.bankruptcyPrice, 4)}
+              </span>
+              <span className="text-xs text-[#71717A]">{fmtPct(l.bankruptcyMovePct, 1, true)}</span>
             </div>
           </div>
         </div>
-      </div>
+      </Surface>
 
-      {/* Chart 1: Funding Bleed Liquidation Decay */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0d121a] p-4">
+      {/* Funding Bleed Decay Chart */}
+      <Surface>
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-100">{t.decayTitle}</h3>
-          <div className="flex items-center gap-3 text-xs font-mono-num">
+          <h3 className="text-[13px] font-medium text-[#FAFAFA]">{t.decayTitle}</h3>
+          <div className="flex flex-wrap items-center gap-2">
             {l.daysUntilFundingLiquidation !== null && (
-              <span className="rounded bg-rose-500/15 px-2 py-0.5 text-rose-300">
+              <StatusPill tone={l.daysUntilFundingLiquidation < p.horizonDays ? 'negative' : 'neutral'}>
                 {t.kpiDaysToFundLiq}: {fmtNum(l.daysUntilFundingLiquidation, 0)}
                 {t.daysUnit}
-              </span>
+              </StatusPill>
             )}
             {l.monthlyTopUpUsd > 0 && (
-              <span className="rounded bg-amber-500/15 px-2 py-0.5 text-amber-300">
+              <StatusPill tone="warning">
                 {t.kpiMonthlyTopUp}: {fmtUsd(l.monthlyTopUpUsd)}/mo
-              </span>
+              </StatusPill>
             )}
           </div>
         </div>
-        <p className="mb-4 text-xs text-slate-400">{t.decaySubtitle}</p>
+        <p className="mb-3 text-xs text-[#71717A]">{t.decaySubtitle}</p>
+        <EChart option={decayOption} height={265} />
+      </Surface>
 
-        <div className="h-64 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={decay} margin={{ top: 10, right: 16, left: 4, bottom: 4 }}>
-              <defs>
-                <linearGradient id="liqGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#f43f5e" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#f43f5e" stopOpacity={0.02} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-              <XAxis
-                dataKey="day"
-                tick={{ fill: '#94a3b8', fontSize: 11 }}
-                tickFormatter={(d) => `${d}d`}
-              />
-              <YAxis
-                tick={{ fill: '#94a3b8', fontSize: 11 }}
-                tickFormatter={(v) => `${v > 0 ? '+' : ''}${v.toFixed(0)}%`}
-              />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: '#0b1018',
-                  borderColor: '#334155',
-                  borderRadius: '0.5rem',
-                  fontSize: '12px',
-                }}
-                labelFormatter={(d) => `Day ${d}`}
-                formatter={(val: number, name: string) => [fmtPct(val, 2, true), name]}
-              />
-              <Legend wrapperStyle={{ fontSize: '12px' }} />
-              <ReferenceLine
-                y={0}
-                stroke="#fb7185"
-                strokeWidth={1.5}
-                strokeDasharray="4 4"
-                label={{
-                  value: lang === 'ru' ? 'Цена входа LIT (0%)' : 'Entry LIT Price (0%)',
-                  fill: '#fda4af',
-                  fontSize: 11,
-                  position: 'insideBottomRight',
-                }}
-              />
-              <Area
-                type="monotone"
-                dataKey="partialLiqMovePct"
-                name={lang === 'ru' ? 'Запас до част. ликв. (%)' : 'Partial Liq Buffer (%)'}
-                stroke="#f43f5e"
-                fill="url(#liqGrad)"
-                strokeWidth={2}
-              />
-              <Line
-                type="monotone"
-                dataKey="closeOutMovePct"
-                name={lang === 'ru' ? 'Запас до Close-Out (%)' : 'Close-Out Buffer (%)'}
-                stroke="#f59e0b"
-                strokeDasharray="4 4"
-                strokeWidth={1.8}
-                dot={false}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-
-      {/* Chart 2 + Table: Margin vs Pump Survival Frontier */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0d121a] p-4">
-        <h3 className="mb-1 text-sm font-semibold text-slate-100">{t.frontierTitle}</h3>
-        <p className="mb-4 text-xs text-slate-400">{t.frontierSubtitle}</p>
-
-        <div className="mb-5 h-64 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={frontier} margin={{ top: 10, right: 16, left: 4, bottom: 4 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-              <XAxis
-                dataKey="targetPumpPct"
-                tick={{ fill: '#94a3b8', fontSize: 11 }}
-                tickFormatter={(v) => `+${v}%`}
-              />
-              <YAxis
-                yAxisId="left"
-                tick={{ fill: '#94a3b8', fontSize: 11 }}
-                tickFormatter={(v) => `${v}%`}
-              />
-              <YAxis
-                yAxisId="right"
-                orientation="right"
-                tick={{ fill: '#94a3b8', fontSize: 11 }}
-                tickFormatter={(v) => `${v.toFixed(0)}%`}
-              />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: '#0b1018',
-                  borderColor: '#334155',
-                  borderRadius: '0.5rem',
-                  fontSize: '12px',
-                }}
-                labelFormatter={(v) => `Survive +${v}% LIT Pump`}
-                formatter={(val: number, name: string) => [fmtPct(val, 2), name]}
-              />
-              <Legend wrapperStyle={{ fontSize: '12px' }} />
-              <Line
-                yAxisId="left"
-                type="monotone"
-                dataKey="requiredMarginPctOfNotional"
-                name={lang === 'ru' ? 'Нужная маржа (% шорта)' : 'Required Margin (% Notional)'}
-                stroke="#f59e0b"
-                strokeWidth={2.5}
-                dot={{ r: 3 }}
-              />
-              <Line
-                yAxisId="left"
-                type="monotone"
-                dataKey="llpCapitalEfficiencyPct"
-                name={lang === 'ru' ? 'Эффективность капитала (%)' : 'LLP Capital Efficiency (%)'}
-                stroke="#22d3ee"
-                strokeWidth={2}
-                dot={false}
-              />
-              <Line
-                yAxisId="right"
-                type="monotone"
-                dataKey="netBlendedAprPct"
-                name={lang === 'ru' ? 'Чистый APR (%)' : 'Net Blended APR (%)'}
-                stroke="#10b981"
-                strokeWidth={2.5}
-                dot={{ r: 3 }}
-              />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-800 text-slate-400">
-                <th className="py-2 pr-3 font-medium">{t.colTargetPump}</th>
-                <th className="px-2 py-2 text-right font-medium">{t.colSafeLev}</th>
-                <th className="px-2 py-2 text-right font-medium">{t.colMarginPct}</th>
-                <th className="px-2 py-2 text-right font-medium">
-                  {t.colMarginUsd} ({fmtUsd(c.llpDepositUsd)} LLP)
-                </th>
-                <th className="px-2 py-2 text-right font-medium">{t.colEff}</th>
-                <th className="pl-2 py-2 text-right font-medium">{t.colApr}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60 font-mono-num">
-              {frontier.map((pt) => (
-                <tr key={pt.targetPumpPct} className="text-slate-300 hover:bg-slate-800/30">
-                  <td className="py-2 pr-3 font-semibold text-emerald-300">
-                    +{pt.targetPumpPct}%
-                  </td>
-                  <td className="px-2 py-2 text-right">{fmtNum(pt.safeLeverage, 2)}x</td>
-                  <td className="px-2 py-2 text-right text-amber-300">
-                    {fmtPct(pt.requiredMarginPctOfNotional, 1)}
-                  </td>
-                  <td className="px-2 py-2 text-right">{fmtUsd(pt.requiredMarginUsd)}</td>
-                  <td className="px-2 py-2 text-right text-cyan-300">
-                    {fmtPct(pt.llpCapitalEfficiencyPct, 1)}
-                  </td>
-                  <td
-                    className={`pl-2 py-2 text-right font-semibold ${
-                      pt.netBlendedAprPct >= p.riskFreeAprPct
-                        ? 'text-emerald-400'
-                        : pt.netBlendedAprPct >= 0
-                          ? 'text-amber-300'
-                          : 'text-rose-400'
-                    }`}
-                  >
-                    {fmtPct(pt.netBlendedAprPct, 2, true)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {/* Margin vs Pump Survival Frontier */}
+      <Surface>
+        <h3 className="mb-1 text-[13px] font-medium text-[#FAFAFA]">{t.frontierTitle}</h3>
+        <p className="mb-3 text-xs text-[#71717A]">{t.frontierSubtitle}</p>
+        <EChart option={frontierOption} height={265} className="mb-5" />
+        <DataTable data={frontier} columns={frontierColumns} />
+      </Surface>
     </div>
   );
 };

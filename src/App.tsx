@@ -1,17 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import {
-  BarChart3,
-  Check,
-  Download,
-  ExternalLink,
-  Flame,
-  Grid3X3,
-  LineChart as LineChartIcon,
-  RefreshCw,
-  Share2,
-  ShieldAlert,
-  Sparkles,
-} from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowUpRight, Check, Download, RefreshCw, Share2 } from 'lucide-react';
 import {
   DEFAULT_LIGHTER_SNAPSHOT,
   DEFAULT_SIMULATION_PARAMS,
@@ -31,6 +19,7 @@ import {
   fmtPct,
   fmtPrice,
 } from './utils/format';
+import { TooltipProvider } from './components/ui/primitives';
 import { SidebarControls } from './components/SidebarControls';
 import { KpiStrip } from './components/KpiStrip';
 import { OverviewTab } from './components/OverviewTab';
@@ -57,6 +46,7 @@ export function App() {
       DEFAULT_SIMULATION_PARAMS
     )
   );
+  const [activePreset, setActivePreset] = useState<string | null>('live_2x');
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const [syncing, setSyncing] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
@@ -66,6 +56,12 @@ export function App() {
   const result = useMemo(() => calculateSimulation(params), [params]);
 
   const updateParams = (patch: Partial<SimulationParams>) => {
+    setActivePreset(null);
+    setParams((prev) => ({ ...prev, ...patch }));
+  };
+
+  const applyPreset = (id: string, patch: Partial<SimulationParams>) => {
+    setActivePreset(id);
     setParams((prev) => ({ ...prev, ...patch }));
   };
 
@@ -75,6 +71,7 @@ export function App() {
     try {
       const { snapshot: fresh, warnings } = await fetchLiveLighterSnapshot();
       setSnapshot(fresh);
+      setActivePreset(null);
       setParams((prev) => ({
         ...prev,
         llpAprPct: Number(fresh.llpAprPct.toFixed(2)),
@@ -89,7 +86,7 @@ export function App() {
         setSyncNotice(warnings[0]);
       }
     } catch {
-      setSyncNotice('Lighter API unreachable from browser (CORS/network); using verified snapshot.');
+      setSyncNotice('Lighter API unreachable from browser; using verified snapshot.');
     } finally {
       setSyncing(false);
     }
@@ -101,13 +98,11 @@ export function App() {
     window.history.replaceState(null, '', query);
     try {
       await navigator.clipboard.writeText(fullUrl);
-      setCopiedUrl(true);
-      setTimeout(() => setCopiedUrl(false), 2000);
     } catch {
-      // Fallback: URL bar is already updated
-      setCopiedUrl(true);
-      setTimeout(() => setCopiedUrl(false), 2000);
+      // URL bar already updated
     }
+    setCopiedUrl(true);
+    setTimeout(() => setCopiedUrl(false), 1800);
   };
 
   const handleExportJson = () => {
@@ -118,241 +113,281 @@ export function App() {
     );
   };
 
-  const tabs: Array<{ id: TabId; label: string; icon: React.ReactNode }> = [
-    { id: 'overview', label: t.tabOverview, icon: <BarChart3 className="h-4 w-4" /> },
-    { id: 'stress', label: t.tabStress, icon: <LineChartIcon className="h-4 w-4" /> },
-    { id: 'liquidation', label: t.tabLiquidation, icon: <ShieldAlert className="h-4 w-4" /> },
-    { id: 'heatmaps', label: t.tabHeatmaps, icon: <Grid3X3 className="h-4 w-4" /> },
-    { id: 'montecarlo', label: t.tabMonteCarlo, icon: <Flame className="h-4 w-4" /> },
+  const tabs: Array<{ id: TabId; label: string }> = [
+    { id: 'overview', label: t.tabOverview },
+    { id: 'stress', label: t.tabStress },
+    { id: 'liquidation', label: t.tabLiquidation },
+    { id: 'heatmaps', label: t.tabHeatmaps },
+    { id: 'montecarlo', label: t.tabMonteCarlo },
   ];
 
   return (
-    <div className="min-h-screen bg-[#070a0f] text-slate-100">
-      {/* Top Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#070a0f]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-500/40 bg-emerald-500/15 text-emerald-400">
-              <Sparkles className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight text-white">{t.appTitle}</h1>
-                <span
-                  className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold font-mono-num ${
-                    snapshot.source === 'live'
-                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                      : 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300'
-                  }`}
-                >
-                  {snapshot.source === 'live' ? t.liveBadge : t.snapshotBadge}
+    <TooltipProvider>
+      <div className="min-h-screen bg-[#0A0A0B] text-[#FAFAFA]">
+        {/* Minimal Morpho / Chaos Labs Top Bar */}
+        <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#0A0A0B]/90 backdrop-blur-md">
+          <div className="mx-auto flex h-14 max-w-[1380px] items-center justify-between gap-4 px-5">
+            <div className="flex items-center gap-3">
+              {/* Crisp Geometric Mark */}
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                className="shrink-0 text-[#FAFAFA]"
+                aria-hidden="true"
+              >
+                <rect x="3" y="3" width="7" height="18" rx="1.5" fill="currentColor" />
+                <rect x="13" y="10" width="8" height="11" rx="1.5" fill="#3B82F6" />
+                <rect x="13" y="3" width="8" height="4.5" rx="1.5" fill="currentColor" fillOpacity="0.35" />
+              </svg>
+              <div className="flex items-center gap-2.5">
+                <span className="text-sm font-semibold tracking-tight text-[#FAFAFA]">
+                  Lighter LLP
+                </span>
+                <span className="hidden text-xs text-[#52525B] sm:inline">/</span>
+                <span className="hidden text-xs text-[#8E8E98] sm:inline">
+                  {lang === 'ru' ? 'Риск-симулятор' : 'Risk Simulator'}
                 </span>
               </div>
-              <p className="text-xs text-slate-400">{t.appSubtitle}</p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleSyncLive}
-              disabled={syncing}
-              className="flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-60"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
-              {syncing ? t.syncing : t.syncLive}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleShareUrl}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0d121a] px-2.5 py-1.5 text-xs text-slate-200 transition hover:border-slate-600"
-            >
-              {copiedUrl ? (
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
-              ) : (
-                <Share2 className="h-3.5 w-3.5 text-slate-400" />
-              )}
-              {copiedUrl ? t.copiedUrl : t.shareScenario}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportJson}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0d121a] px-2.5 py-1.5 text-xs text-slate-200 transition hover:border-slate-600"
-            >
-              <Download className="h-3.5 w-3.5 text-slate-400" />
-              {t.exportJson}
-            </button>
-
-            <a
-              href={LLP_POOL_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0d121a] px-2.5 py-1.5 text-xs text-slate-200 transition hover:border-cyan-500/50 hover:text-cyan-300"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              {t.poolLink}
-            </a>
-
-            <div className="flex rounded-lg border border-slate-700 bg-[#0d121a] p-0.5 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setLang('ru')}
-                className={`rounded-md px-2 py-1 transition ${
-                  lang === 'ru' ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                RU
-              </button>
-              <button
-                type="button"
-                onClick={() => setLang('en')}
-                className={`rounded-md px-2 py-1 transition ${
-                  lang === 'en' ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                EN
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Live Protocol Ticker Bar */}
-        <div className="border-t border-slate-800/70 bg-[#0a0f17]">
-          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-5 gap-y-1 px-4 py-1.5 text-[11px] font-mono-num text-slate-400">
-            <span>
-              {t.llpAprLabel}: <strong className="text-emerald-400">{fmtPct(snapshot.llpAprPct)}</strong>
-            </span>
-            <span>
-              {t.tvlLabel}: <strong className="text-slate-200">{fmtCompactUsd(snapshot.llpTvlUsd)}</strong>
-            </span>
-            <span>
-              {t.litPriceLabel}:{' '}
-              <strong className="text-cyan-300">{fmtPrice(snapshot.litPrice, 4)}</strong>{' '}
-              <span className={snapshot.litChange24hPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                ({fmtPct(snapshot.litChange24hPct, 2, true)})
+              <span className="hidden items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#111113] px-2.5 py-0.5 text-[10px] font-mono-num text-[#A1A1AA] md:inline-flex">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    snapshot.source === 'live' ? 'bg-[#34D399]' : 'bg-[#3B82F6]'
+                  }`}
+                />
+                {snapshot.source === 'live' ? t.liveBadge : t.snapshotBadge}
               </span>
-            </span>
-            <span>
-              {t.fundingLabel}:{' '}
-              <strong className={snapshot.litFundingAprPct < 0 ? 'text-rose-400' : 'text-emerald-400'}>
-                {fmtPct(snapshot.litFundingAprPct, 2, true)}/yr
-              </strong>
-            </span>
-            <span>
-              {t.stakingLabel}: <strong className="text-slate-200">{fmtPct(snapshot.litStakingAprPct, 1)}</strong>
-            </span>
-            <span>
-              {t.ruleLabel}: <strong className="text-amber-300">{t.ruleValue}</strong>
-            </span>
-            <span>
-              {t.lockupLabel}: <strong className="text-slate-200">{snapshot.litUnstakeLockupDays}{t.daysUnit}</strong>
-            </span>
-          </div>
-        </div>
-      </header>
+            </div>
 
-      {/* Main Content */}
-      <main className="mx-auto max-w-[1440px] px-4 py-5">
-        {syncNotice && (
-          <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-            {syncNotice}
-          </div>
-        )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSyncLive}
+                disabled={syncing}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.10] bg-[#141417] px-3 py-1.5 text-xs font-medium text-[#FAFAFA] transition-colors hover:border-white/[0.20] hover:bg-[#1A1A1E] disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 text-[#8E8E98] ${syncing ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">{syncing ? t.syncing : t.syncLive}</span>
+              </button>
 
-        {/* Quick Scenario Presets */}
-        <div className="mb-5 flex flex-wrap items-center gap-2">
-          {SCENARIO_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => updateParams(preset.patch)}
-              title={lang === 'ru' ? preset.descRu : preset.descEn}
-              className="rounded-lg border border-slate-800 bg-[#0d121a] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-emerald-500/50 hover:bg-emerald-500/10 hover:text-emerald-200"
-            >
-              {lang === 'ru' ? preset.labelRu : preset.labelEn}
-            </button>
-          ))}
-        </div>
+              <button
+                type="button"
+                onClick={handleShareUrl}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-transparent px-2.5 py-1.5 text-xs text-[#A1A1AA] transition-colors hover:border-white/[0.15] hover:text-[#FAFAFA]"
+              >
+                {copiedUrl ? (
+                  <Check className="h-3.5 w-3.5 text-[#34D399]" />
+                ) : (
+                  <Share2 className="h-3.5 w-3.5" />
+                )}
+                <span className="hidden md:inline">{copiedUrl ? t.copiedUrl : t.shareScenario}</span>
+              </button>
 
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          {/* Left Sidebar Controls */}
-          <div className="lg:col-span-4 xl:col-span-3">
-            <SidebarControls
-              params={params}
-              result={result}
-              snapshot={snapshot}
-              lang={lang}
-              onChange={updateParams}
-            />
-          </div>
+              <button
+                type="button"
+                onClick={handleExportJson}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-transparent px-2.5 py-1.5 text-xs text-[#A1A1AA] transition-colors hover:border-white/[0.15] hover:text-[#FAFAFA]"
+                title={t.exportJson}
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span className="hidden lg:inline">JSON</span>
+              </button>
 
-          {/* Right Dashboard Workspace */}
-          <div className="space-y-4 lg:col-span-8 xl:col-span-9">
-            <KpiStrip result={result} lang={lang} />
+              <a
+                href={LLP_POOL_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="hidden items-center gap-1 rounded-lg border border-white/[0.07] px-2.5 py-1.5 text-xs text-[#A1A1AA] transition-colors hover:border-white/[0.15] hover:text-[#FAFAFA] sm:inline-flex"
+              >
+                <span>LLP</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </a>
 
-            {/* Analytics Tab Switcher */}
-            <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-800/90 bg-[#0d121a] p-1.5">
-              {tabs.map((tab) => (
+              <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#111113] p-0.5 text-[11px] font-medium">
                 <button
-                  key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition ${
-                    activeTab === tab.id
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
-                      : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200 border border-transparent'
+                  onClick={() => setLang('ru')}
+                  className={`rounded-md px-2 py-0.5 transition-colors ${
+                    lang === 'ru' ? 'bg-white/[0.10] text-[#FAFAFA]' : 'text-[#71717A] hover:text-[#D4D4D8]'
                   }`}
                 >
-                  {tab.icon}
-                  <span>{tab.label}</span>
+                  RU
                 </button>
-              ))}
-            </div>
-
-            {/* Active Tab Content */}
-            <div>
-              {activeTab === 'overview' && <OverviewTab result={result} lang={lang} />}
-              {activeTab === 'stress' && <StressTab result={result} lang={lang} />}
-              {activeTab === 'liquidation' && <LiquidationTab result={result} lang={lang} />}
-              {activeTab === 'heatmaps' && <HeatmapsTab result={result} lang={lang} />}
-              {activeTab === 'montecarlo' && <MonteCarloTab result={result} lang={lang} />}
+                <button
+                  type="button"
+                  onClick={() => setLang('en')}
+                  className={`rounded-md px-2 py-0.5 transition-colors ${
+                    lang === 'en' ? 'bg-white/[0.10] text-[#FAFAFA]' : 'text-[#71717A] hover:text-[#D4D4D8]'
+                  }`}
+                >
+                  EN
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      </main>
+        </header>
 
-      <footer className="mt-10 border-t border-slate-800/80 py-5 text-center text-xs text-slate-500">
-        {lang === 'ru' ? (
-          <>
-            Опенсорс-симулятор (MIT) для пула Lighter LLP (
-            <a
-              href={LLP_POOL_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="text-slate-400 underline hover:text-emerald-400"
-            >
-              Пул #281474976710654
-            </a>
-            ). Не является финансовой рекомендацией — всегда проверяйте актуальные параметры на Lighter.
-          </>
-        ) : (
-          <>
-            Open-source MIT simulation tool for Lighter LLP (
-            <a
-              href={LLP_POOL_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="text-slate-400 underline hover:text-emerald-400"
-            >
-              Pool #281474976710654
-            </a>
-            ). Not financial advice — always verify live protocol parameters on Lighter before deploying capital.
-          </>
-        )}
-      </footer>
-    </div>
+        {/* Quiet Single-Line Protocol Context Strip */}
+        <div className="border-b border-white/[0.05] bg-[#0D0D0F]">
+          <div className="mx-auto flex max-w-[1380px] flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2 text-[11px] font-mono-num text-[#71717A]">
+            <span>
+              LLP <strong className="font-medium text-[#E4E4E7]">{fmtPct(snapshot.llpAprPct)}</strong>
+            </span>
+            <span className="text-white/[0.12]">·</span>
+            <span>
+              TVL <strong className="font-medium text-[#E4E4E7]">{fmtCompactUsd(snapshot.llpTvlUsd)}</strong>
+            </span>
+            <span className="text-white/[0.12]">·</span>
+            <span>
+              LIT <strong className="font-medium text-[#E4E4E7]">{fmtPrice(snapshot.litPrice, 4)}</strong>{' '}
+              <span className={snapshot.litChange24hPct >= 0 ? 'text-[#34D399]' : 'text-[#F87171]'}>
+                {fmtPct(snapshot.litChange24hPct, 2, true)}
+              </span>
+            </span>
+            <span className="text-white/[0.12]">·</span>
+            <span>
+              {lang === 'ru' ? 'Фандинг' : 'Funding'}{' '}
+              <strong
+                className={`font-medium ${
+                  snapshot.litFundingAprPct < 0 ? 'text-[#F87171]' : 'text-[#34D399]'
+                }`}
+              >
+                {fmtPct(snapshot.litFundingAprPct, 1, true)}/yr
+              </strong>
+            </span>
+            <span className="text-white/[0.12]">·</span>
+            <span>10 USDC / 1 LIT</span>
+            <span className="text-white/[0.12]">·</span>
+            <span>
+              {t.stakingLabel} {fmtPct(snapshot.litStakingAprPct, 1)} ({snapshot.litUnstakeLockupDays}
+              {t.daysUnit} {lang === 'ru' ? 'анстейк' : 'lockup'})
+            </span>
+          </div>
+        </div>
+
+        {/* Main Editorial Workspace */}
+        <main className="mx-auto max-w-[1380px] space-y-7 px-5 py-7">
+          {syncNotice && (
+            <div className="rounded-lg border border-[#FBBF24]/25 bg-[#FBBF24]/[0.06] px-3.5 py-2 text-xs text-[#FCD34D]">
+              {syncNotice}
+            </div>
+          )}
+
+          {/* Editorial Title + Quiet Scenario Presets */}
+          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight text-[#FAFAFA]">
+                {lang === 'ru'
+                  ? 'Модель доходности LLP и хеджирования LIT'
+                  : 'LLP Yield, Capital Efficiency & LIT Hedge Model'}
+              </h1>
+              <p className="mt-1 text-xs text-[#8E8E98]">{t.appSubtitle}</p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {SCENARIO_PRESETS.map((preset) => {
+                const isActive = activePreset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyPreset(preset.id, preset.patch)}
+                    title={lang === 'ru' ? preset.descRu : preset.descEn}
+                    className={`rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+                      isActive
+                        ? 'border-white/[0.22] bg-white/[0.08] font-medium text-[#FAFAFA]'
+                        : 'border-white/[0.07] bg-transparent text-[#8E8E98] hover:border-white/[0.15] hover:text-[#FAFAFA]'
+                    }`}
+                  >
+                    {lang === 'ru' ? preset.labelRu : preset.labelEn}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Unified Hero Metric Ribbon */}
+          <KpiStrip result={result} lang={lang} />
+
+          {/* Asymmetric 2-Column Research Layout */}
+          <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-start">
+            <div className="lg:sticky lg:top-20 lg:col-span-4 xl:col-span-3">
+              <SidebarControls
+                params={params}
+                result={result}
+                snapshot={snapshot}
+                lang={lang}
+                onChange={updateParams}
+              />
+            </div>
+
+            <div className="space-y-6 lg:col-span-8 xl:col-span-9">
+              {/* Clean Morpho / Linear Underline Tab Bar */}
+              <nav className="flex items-center gap-6 overflow-x-auto border-b border-white/[0.08]">
+                {tabs.map((tab) => {
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`relative whitespace-nowrap pb-3 text-xs font-medium outline-none transition-colors focus-visible:text-[#FAFAFA] ${
+                        active ? 'text-[#FAFAFA]' : 'text-[#71717A] hover:text-[#D4D4D8]'
+                      }`}
+                    >
+                      {tab.label}
+                      {active && (
+                        <span className="absolute right-0 bottom-0 left-0 h-[1.5px] bg-[#FAFAFA]" />
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+
+              {/* Active Research View */}
+              <div>
+                {activeTab === 'overview' && <OverviewTab result={result} lang={lang} />}
+                {activeTab === 'stress' && <StressTab result={result} lang={lang} />}
+                {activeTab === 'liquidation' && <LiquidationTab result={result} lang={lang} />}
+                {activeTab === 'heatmaps' && <HeatmapsTab result={result} lang={lang} />}
+                {activeTab === 'montecarlo' && <MonteCarloTab result={result} lang={lang} />}
+              </div>
+            </div>
+          </div>
+        </main>
+
+        <footer className="mt-12 border-t border-white/[0.06] py-6 text-center text-[11px] text-[#52525B]">
+          {lang === 'ru' ? (
+            <>
+              MIT Open Source · Симулятор пула Lighter LLP (
+              <a
+                href={LLP_POOL_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[#8E8E98] underline-offset-4 hover:text-[#FAFAFA] hover:underline"
+              >
+                #281474976710654
+              </a>
+              ). Не является финансовой рекомендацией.
+            </>
+          ) : (
+            <>
+              MIT Open Source · Research simulator for Lighter LLP (
+              <a
+                href={LLP_POOL_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[#8E8E98] underline-offset-4 hover:text-[#FAFAFA] hover:underline"
+              >
+                #281474976710654
+              </a>
+              ). For research & simulation only — not financial advice.
+            </>
+          )}
+        </footer>
+      </div>
+    </TooltipProvider>
   );
 }
 

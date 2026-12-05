@@ -1,21 +1,129 @@
 import React, { useMemo } from 'react';
+import type { EChartsCoreOption } from 'echarts/core';
 import { buildFundingLeverageHeatmap, buildPriceAprHeatmap } from '../engine';
-import type { SimulationResult } from '../engine';
+import type { HeatmapMatrix, SimulationResult } from '../engine';
 import type { Lang } from '../i18n/translations';
 import { TRANSLATIONS } from '../i18n/translations';
 import { fmtNum, fmtPct } from '../utils/format';
+import { BASE_TOOLTIP, CHART_THEME, EChart } from './charts/EChart';
+import { Surface } from './ui/primitives';
 
 interface HeatmapsTabProps {
   result: SimulationResult;
   lang: Lang;
 }
 
-function heatCellClass(apr: number, riskFreeApr: number): string {
-  if (apr < 0) return 'bg-rose-500/30 text-rose-200 border-rose-500/30';
-  if (apr < riskFreeApr) return 'bg-amber-500/20 text-amber-200 border-amber-500/25';
-  if (apr < riskFreeApr + 5) return 'bg-emerald-500/15 text-emerald-200 border-emerald-500/25';
-  if (apr < riskFreeApr + 12) return 'bg-emerald-500/30 text-emerald-100 border-emerald-500/35';
-  return 'bg-emerald-500/45 text-white border-emerald-400/50 font-semibold';
+function buildEChartsHeatmapOption({
+  matrix,
+  xLabels,
+  yLabels,
+  xName,
+  yName,
+  riskFreeApr,
+}: {
+  matrix: HeatmapMatrix;
+  xLabels: string[];
+  yLabels: string[];
+  xName: string;
+  yName: string;
+  riskFreeApr: number;
+}): EChartsCoreOption {
+  const flatData: Array<[number, number, number]> = [];
+  let minVal = Infinity;
+  let maxVal = -Infinity;
+
+  matrix.values.forEach((row, rIdx) => {
+    row.forEach((val, cIdx) => {
+      const rounded = Number(val.toFixed(1));
+      flatData.push([cIdx, rIdx, rounded]);
+      if (rounded < minVal) minVal = rounded;
+      if (rounded > maxVal) maxVal = rounded;
+    });
+  });
+
+  const clampedMin = Math.min(-5, Math.floor(minVal));
+  const clampedMax = Math.max(20, Math.ceil(maxVal));
+
+  return {
+    backgroundColor: 'transparent',
+    grid: { top: 14, right: 16, bottom: 52, left: 74 },
+    tooltip: {
+      ...BASE_TOOLTIP,
+      position: 'top',
+      formatter: (p: { value: [number, number, number] }) => {
+        const [cIdx, rIdx, val] = p.value;
+        const spread = val - riskFreeApr;
+        const color =
+          val < 0 ? CHART_THEME.negative : val >= riskFreeApr ? CHART_THEME.positive : '#FAFAFA';
+        return `<div style="font-size:11px;color:#A1A1AA">${yName}: <strong style="color:#FAFAFA">${yLabels[rIdx]}</strong> · ${xName}: <strong style="color:#FAFAFA">${xLabels[cIdx]}</strong></div>
+          <div style="margin-top:4px;font-family:${CHART_THEME.monoFont};font-size:14px;font-weight:600;color:${color}">
+            Net APR: ${val > 0 ? '+' : ''}${val.toFixed(1)}%
+          </div>
+          <div style="font-family:${CHART_THEME.monoFont};font-size:11px;color:#71717A;margin-top:2px">
+            vs RF (${riskFreeApr}%): ${spread >= 0 ? '+' : ''}${spread.toFixed(1)}%
+          </div>`;
+      },
+    },
+    xAxis: {
+      type: 'category',
+      data: xLabels,
+      splitArea: { show: false },
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: CHART_THEME.textSecondary, fontSize: 11, fontFamily: CHART_THEME.monoFont },
+    },
+    yAxis: {
+      type: 'category',
+      data: yLabels,
+      inverse: true,
+      splitArea: { show: false },
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: CHART_THEME.textSecondary, fontSize: 11, fontFamily: CHART_THEME.monoFont },
+    },
+    visualMap: {
+      min: clampedMin,
+      max: clampedMax,
+      calculable: false,
+      orient: 'horizontal',
+      left: 'center',
+      bottom: 0,
+      itemWidth: 10,
+      itemHeight: 160,
+      text: [`+${clampedMax}%`, `${clampedMin}%`],
+      textStyle: { color: CHART_THEME.textMuted, fontSize: 10, fontFamily: CHART_THEME.monoFont },
+      inRange: {
+        color: ['#4C1D24', '#2A181B', '#18181B', '#132A24', '#164E3E', '#1F7A5B'],
+      },
+    },
+    series: [
+      {
+        type: 'heatmap',
+        data: flatData,
+        itemStyle: {
+          borderColor: '#111113',
+          borderWidth: 3,
+          borderRadius: 5,
+        },
+        label: {
+          show: true,
+          fontFamily: CHART_THEME.monoFont,
+          fontSize: 11,
+          color: '#FAFAFA',
+          formatter: (p: { value: [number, number, number] }) => {
+            const v = p.value[2];
+            return `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
+          },
+        },
+        emphasis: {
+          itemStyle: {
+            borderColor: '#FAFAFA',
+            borderWidth: 1.5,
+          },
+        },
+      },
+    ],
+  };
 }
 
 export const HeatmapsTab: React.FC<HeatmapsTabProps> = ({ result, lang }) => {
@@ -25,129 +133,57 @@ export const HeatmapsTab: React.FC<HeatmapsTabProps> = ({ result, lang }) => {
   const hmFundingLev = useMemo(() => buildFundingLeverageHeatmap(p), [p]);
   const hmPriceApr = useMemo(() => buildPriceAprHeatmap(p), [p]);
 
+  const hm1Option = useMemo(
+    () =>
+      buildEChartsHeatmapOption({
+        matrix: hmFundingLev,
+        xLabels: hmFundingLev.colLabels.map((l) => `${fmtNum(l, 1)}x`),
+        yLabels: hmFundingLev.rowLabels.map((f) => `${f > 0 ? '+' : ''}${f.toFixed(1)}%`),
+        xName: lang === 'ru' ? 'Плечо' : 'Leverage',
+        yName: lang === 'ru' ? 'Фандинг' : 'Funding',
+        riskFreeApr: p.riskFreeAprPct,
+      }),
+    [hmFundingLev, lang, p.riskFreeAprPct]
+  );
+
+  const hm2Option = useMemo(
+    () =>
+      buildEChartsHeatmapOption({
+        matrix: hmPriceApr,
+        xLabels: hmPriceApr.colLabels.map((apr) => `${apr.toFixed(1)}%`),
+        yLabels: hmPriceApr.rowLabels.map((price) => `$${price.toFixed(2)}`),
+        xName: 'LLP APR',
+        yName: lang === 'ru' ? 'Цена LIT' : 'LIT Price',
+        riskFreeApr: p.riskFreeAprPct,
+      }),
+    [hmPriceApr, lang, p.riskFreeAprPct]
+  );
+
   return (
-    <div className="space-y-4">
-      {/* Heatmap 1: Funding Rate x Leverage */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0d121a] p-4">
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-100">{t.hm1Title}</h3>
-          <span className="text-xs font-mono-num text-slate-400">
-            RF benchmark: {fmtPct(p.riskFreeAprPct, 1)}
+    <div className="space-y-6">
+      <Surface>
+        <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-[13px] font-medium text-[#FAFAFA]">{t.hm1Title}</h3>
+          <span className="font-mono-num text-[11px] text-[#71717A]">
+            RF {fmtPct(p.riskFreeAprPct, 1)} · 100% hedged
           </span>
         </div>
-        <p className="mb-4 text-xs text-slate-400">{t.hm1Subtitle}</p>
+        <p className="mb-3 text-xs text-[#71717A]">{t.hm1Subtitle}</p>
+        <EChart option={hm1Option} height={360} />
+      </Surface>
 
-        <div className="overflow-x-auto">
-          <table className="w-full border-separate border-spacing-1 text-center text-xs font-mono-num">
-            <thead>
-              <tr>
-                <th className="px-2 py-1.5 text-left font-sans text-slate-400">
-                  {lang === 'ru' ? 'Фандинг \\ Плечо' : 'Funding \\ Lev'}
-                </th>
-                {hmFundingLev.colLabels.map((lev) => (
-                  <th key={lev} className="px-2 py-1.5 text-slate-300">
-                    {fmtNum(lev, 1)}x
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {hmFundingLev.rowLabels.map((fund, rIdx) => (
-                <tr key={fund}>
-                  <td
-                    className={`px-2 py-1.5 text-left font-semibold ${
-                      fund < 0 ? 'text-rose-300' : fund > 0 ? 'text-emerald-300' : 'text-slate-300'
-                    }`}
-                  >
-                    {fmtPct(fund, 1, true)}
-                  </td>
-                  {hmFundingLev.values[rIdx].map((apr, cIdx) => (
-                    <td
-                      key={cIdx}
-                      className={`rounded-md border px-2 py-2 transition ${heatCellClass(
-                        apr,
-                        p.riskFreeAprPct
-                      )}`}
-                    >
-                      {fmtPct(apr, 1, true)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Heatmap 2: LIT Entry Price x LLP APR */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0d121a] p-4">
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-100">{t.hm2Title}</h3>
-          <span className="text-xs font-mono-num text-slate-400">
+      <Surface>
+        <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-[13px] font-medium text-[#FAFAFA]">{t.hm2Title}</h3>
+          <span className="font-mono-num text-[11px] text-[#71717A]">
             {p.hedgeEnabled
-              ? `Hedged ${p.hedgeRatioPct}% @ ${fmtNum(result.capital.effectiveLeverage, 2)}x | Funding ${fmtPct(p.fundingAprPct, 1)}`
+              ? `${p.hedgeRatioPct}% hedged @ ${fmtNum(result.capital.effectiveLeverage, 2)}x · Funding ${fmtPct(p.fundingAprPct, 1)}`
               : 'Unhedged'}
           </span>
         </div>
-        <p className="mb-4 text-xs text-slate-400">{t.hm2Subtitle}</p>
-
-        <div className="overflow-x-auto">
-          <table className="w-full border-separate border-spacing-1 text-center text-xs font-mono-num">
-            <thead>
-              <tr>
-                <th className="px-2 py-1.5 text-left font-sans text-slate-400">
-                  {lang === 'ru' ? 'Цена LIT \\ LLP APR' : 'LIT Price \\ LLP'}
-                </th>
-                {hmPriceApr.colLabels.map((llpApr) => (
-                  <th key={llpApr} className="px-2 py-1.5 text-slate-300">
-                    {fmtPct(llpApr, 1)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {hmPriceApr.rowLabels.map((price, rIdx) => {
-                const effUnhedged = (p.usdcPerLit / (p.usdcPerLit + price)) * 100;
-                return (
-                  <tr key={price}>
-                    <td className="px-2 py-1.5 text-left text-cyan-300">
-                      ${price.toFixed(2)}{' '}
-                      <span className="text-[10px] text-slate-500">({effUnhedged.toFixed(0)}%)</span>
-                    </td>
-                    {hmPriceApr.values[rIdx].map((apr, cIdx) => (
-                      <td
-                        key={cIdx}
-                        className={`rounded-md border px-2 py-2 transition ${heatCellClass(
-                          apr,
-                          p.riskFreeAprPct
-                        )}`}
-                      >
-                        {fmtPct(apr, 1, true)}
-                      </td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Legend */}
-        <div className="mt-4 flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-          <span className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded bg-rose-500/40" /> &lt; 0% (Loss)
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded bg-amber-500/30" /> 0% – RF ({p.riskFreeAprPct}%)
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded bg-emerald-500/25" /> RF – RF+5%
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded bg-emerald-500/50" /> Strong Alpha
-          </span>
-        </div>
-      </div>
+        <p className="mb-3 text-xs text-[#71717A]">{t.hm2Subtitle}</p>
+        <EChart option={hm2Option} height={340} />
+      </Surface>
     </div>
   );
 };

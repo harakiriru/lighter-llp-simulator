@@ -126,7 +126,7 @@ npm run sim -- --live --json > simulation.json
 │   │   └── simulations.ts     # Stress tests, funding decay, heatmaps & seeded Monte Carlo
 │   ├── services/
 │   │   └── lighterApi.ts      # Live Lighter Mainnet REST API sync (publicPoolsMetadata, orderBookDetails, funding-rates)
-│   ├── components/            # Modular React dashboard (Sidebar, KPIs, 5 analytics tabs)
+│   ├── components/            # Morpho / Chaos Labs UI (Radix UI, Apache ECharts, NumberFlow, TanStack Table)
 │   ├── i18n/translations.ts   # Complete EN / RU localization
 │   └── cli/simulate.ts        # Headless CLI simulation runner
 ├── tests/engine.test.ts       # Vitest unit test suite

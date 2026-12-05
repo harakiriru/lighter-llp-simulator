@@ -103,8 +103,8 @@ export interface ScenarioPreset {
 export const SCENARIO_PRESETS: ScenarioPreset[] = [
   {
     id: 'live_2x',
-    labelEn: 'Live Snapshot (2x Hedge)',
-    labelRu: 'Live-снимок (Хедж 2x)',
+    labelEn: 'Live 2x Hedge',
+    labelRu: 'Live 2x хедж',
     descEn: 'Dec 2026 Lighter data: 16.6% LLP, $2.13 LIT, -35.9% funding, 2x short',
     descRu: 'Данные Lighter: 16.6% LLP, LIT $2.13, фандинг -35.9%, шорт 2x',
     patch: {
@@ -122,7 +122,7 @@ export const SCENARIO_PRESETS: ScenarioPreset[] = [
   },
   {
     id: 'unhedged',
-    labelEn: 'Unhedged Farm',
+    labelEn: 'Unhedged',
     labelRu: 'Без хеджа',
     descEn: 'Max capital efficiency (82.5%), full directional LIT exposure',
     descRu: 'Макс. эффективность капитала (82.5%), полный риск цены LIT',
@@ -133,8 +133,8 @@ export const SCENARIO_PRESETS: ScenarioPreset[] = [
   },
   {
     id: 'neutral_2x',
-    labelEn: 'Neutral Funding (2x)',
-    labelRu: 'Нейтральный фандинг (2x)',
+    labelEn: '0% Funding (2x)',
+    labelRu: 'Фандинг 0% (2x)',
     descEn: 'Delta-neutral 2x short assuming 0% average perp funding',
     descRu: 'Дельта-нейтральный шорт 2x при среднем фандинге 0%',
     patch: {
@@ -148,8 +148,8 @@ export const SCENARIO_PRESETS: ScenarioPreset[] = [
   },
   {
     id: 'safe_2x_pump',
-    labelEn: 'Safe (+100% Pump)',
-    labelRu: 'Безопасный (+100% памп)',
+    labelEn: 'Safe (+100%)',
+    labelRu: 'Запас +100%',
     descEn: 'Auto-solves margin (124% of notional, 0.81x) to survive 2x LIT pump',
     descRu: 'Авто-маржа (124% от нотионала, 0.81x), держит x2 рост LIT',
     patch: {
@@ -162,8 +162,8 @@ export const SCENARIO_PRESETS: ScenarioPreset[] = [
   },
   {
     id: 'max_5x_trap',
-    labelEn: '5x Max Lev Trap',
-    labelRu: 'Ловушка 5x плеча',
+    labelEn: '5x Max Trap',
+    labelRu: '5x ловушка',
     descEn: 'Lighter max 5x leverage: only +7.14% pump triggers liquidation!',
     descRu: 'Макс. плечо 5x на Lighter: ликвидация уже на +7.14% роста LIT!',
     patch: {

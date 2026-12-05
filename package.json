@@ -1,0 +1,45 @@
+{
+  "name": "lighter-llp-simulator",
+  "version": "1.0.0",
+  "private": false,
+  "description": "Open-source yield, capital efficiency, LIT hedge, liquidation & Monte Carlo simulator for Lighter Liquidity Provider (LLP)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "sim": "tsx src/cli/simulate.ts"
+  },
+  "keywords": [
+    "lighter",
+    "llp",
+    "lit",
+    "defi",
+    "yield-calculator",
+    "delta-neutral",
+    "liquidation",
+    "perpetuals",
+    "simulator"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "recharts": "^2.15.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.8",
+    "@types/node": "^22.15.29",
+    "@types/react": "^19.1.6",
+    "@types/react-dom": "^19.1.5",
+    "@vitejs/plugin-react": "^4.5.2",
+    "tailwindcss": "^4.1.8",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.2.1"
+  }
+}

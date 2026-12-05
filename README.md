@@ -14,7 +14,9 @@ Because Lighter enforces a **10 USDC LLP deposit allowance per 1 staked LIT**, h
 - **Exact Lighter 3-Tier Liquidation Math** — Partial Liquidation (`12% MMR`), Close-Out (`8% CMR`), Bankruptcy (`0%`), plus an **inverse solver** that computes exact margin required to survive a `+X%` LIT pump without liquidation (accounting for the 3-day LIT unstake lockup)
 - **Funding Bleed Decay** — tracks how negative perp funding silently drains margin and drags liquidation prices downward day-by-day
 - **Seeded Monte Carlo Simulator** — reproducible GBM + jump-shock daily path simulation comparing Hedged vs. Unhedged ROI distributions, drawdown, and path-dependent liquidation probability
-- **Live Lighter Mainnet API Sync** (`mainnet.zklighter.elliot.ai/api/v1/`) + Shareable URL state + JSON/CSV export + Bilingual **EN / RU** UI
+- **338-Day Real Lighter History & 8,079-Hour Funding Backtest** — compare exact historical entries (**ATL Bottom `$0.78`**, **Launch `$2.66`**, **ATH Top `$5.56`**, or any date) with intraday-high liquidation checks, cash-trap top-up tracking, and a 6-pillar IC Quant Risk Scorecard
+- **Lighter LLP vs. Hyperliquid HLP Benchmark** — point-by-point **Modified Dietz TWRR** reconstructed directly from Hyperliquid's separate `accountValueHistory` & `pnlHistory` feeds (immune to TVL dilution distortion), plus live HL API sync, complexity risk premium, breakeven funding vs. HLP, and blended `LLP/HLP` portfolio allocator
+- **Live Lighter Mainnet API Sync** (`mainnet.zklighter.elliot.ai/api/v1/`) + **Live Hyperliquid Info API Sync** (`api.hyperliquid.xyz/info`) + Shareable URL state + JSON/CSV export + Bilingual **EN / RU** UI (English default)
 
 ---
 

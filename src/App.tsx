@@ -35,15 +35,8 @@ import { MonteCarloTab } from './components/MonteCarloTab';
 
 type TabId = 'quant' | 'hlp' | 'overview' | 'stress' | 'liquidation' | 'heatmaps' | 'montecarlo';
 
-function detectInitialLang(): Lang {
-  if (typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('ru')) {
-    return 'ru';
-  }
-  return 'en';
-}
-
 export function App() {
-  const [lang, setLang] = useState<Lang>(detectInitialLang);
+  const [lang, setLang] = useState<Lang>('en');
   const [snapshot, setSnapshot] = useState<LighterLiveSnapshot>(DEFAULT_LIGHTER_SNAPSHOT);
   const [hlpSnapshot, setHlpSnapshot] = useState<HlpSnapshotMeta>(DEFAULT_HLP_SNAPSHOT);
   const [syncingHlp, setSyncingHlp] = useState(false);

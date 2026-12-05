@@ -1,5 +1,6 @@
 # Lighter LLP Yield, Capital Efficiency, Hedge & Liquidation Simulator
 
+[![Live App](https://img.shields.io/badge/Live_Demo-lighter--llp--simulator.vercel.app-3B82F6.svg)](https://lighter-llp-simulator.vercel.app)
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE)
 
 > [Русская версия документации (README.ru.md)](./README.ru.md)

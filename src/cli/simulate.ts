@@ -2,6 +2,7 @@ import {
   DEFAULT_MC_CONFIG,
   DEFAULT_SIMULATION_PARAMS,
   buildComparisonMatrix,
+  buildQuantRiskReport,
   calculateSimulation,
   runMonteCarloSimulation,
 } from '../engine';
@@ -102,12 +103,13 @@ Options:
 
   const res = calculateSimulation(params);
   const matrix = buildComparisonMatrix(params);
+  const quant = args.quant ? buildQuantRiskReport(params) : null;
   const mc = args.mc
     ? runMonteCarloSimulation(params, { ...DEFAULT_MC_CONFIG, paths: 500 })
     : null;
 
   if (args.json) {
-    console.log(JSON.stringify({ result: res, comparison: matrix, monteCarlo: mc }, null, 2));
+    console.log(JSON.stringify({ result: res, comparison: matrix, quant, monteCarlo: mc }, null, 2));
     return;
   }
 
@@ -161,6 +163,28 @@ Options:
       PartialLiq: r.partialLiqMovePct !== null ? `+${r.partialLiqMovePct.toFixed(1)}%` : 'Spot Risk',
     }))
   );
+
+  if (quant) {
+    console.log(`\n--- IC QUANT MEMO (Composite Risk: ${quant.compositeRiskScore}/100 | Verdict: ${quant.icVerdict.toUpperCase()}) ---`);
+    console.log(quant.verdictSummaryEn);
+    console.table(
+      [
+        { Entry: 'ATL Bottom (2026-03-31 $0.78)', ...quant.anchors.bottom },
+        { Entry: 'Launch (2026-01-02 $2.66)', ...quant.anchors.launch },
+        { Entry: 'ATH Top (2026-09-24 $5.56)', ...quant.anchors.top },
+      ].map((x) => ({
+        Entry: x.Entry,
+        Days: x.daysHeld,
+        CapEff: `${x.capitalEfficiencyUnhedgedPct.toFixed(1)}%`,
+        UnhedgedROI: `${x.unhedged.totalRoiPct.toFixed(1)}% (${x.unhedged.annualizedAprPct.toFixed(0)}%/yr)`,
+        HedgedFixed: x.hedgedFixed.liquidated
+          ? `LIQ ${x.hedgedFixed.liquidatedDate}`
+          : `${x.hedgedFixed.totalRoiPct.toFixed(1)}%`,
+        HedgedRebal: `${x.hedgedRebalanced.totalRoiPct.toFixed(1)}% (${x.hedgedRebalanced.annualizedAprPct.toFixed(1)}%/yr)`,
+        PeakTopUp: `$${x.hedgedRebalanced.peakExtraTopUpUsd.toFixed(0)}`,
+      }))
+    );
+  }
 
   if (mc) {
     console.log('\n--- Monte Carlo (500 paths, 110% LIT vol) ---');

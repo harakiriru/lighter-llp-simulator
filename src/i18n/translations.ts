@@ -37,7 +37,7 @@ export const TRANSLATIONS = {
     secMarket: 'Yields & Market',
     llpApr: 'LLP Headline APR (%)',
     compoundLlp: 'Daily Compound LLP',
-    litPrice: 'LIT Entry Price ($)',
+    litPrice: 'LIT Buy Price ($)',
     litStakingApr: 'LIT Staking APR (%)',
     riskFreeApr: 'Risk-Free Benchmark (%)',
 
@@ -92,7 +92,8 @@ export const TRANSLATIONS = {
     risk_critical: 'CRIT',
 
     // Tabs
-    tabOverview: 'Overview & Efficiency',
+    tabQuant: 'Quant Memo & History',
+    tabOverview: 'Overview & Yield',
     tabStress: 'LIT Price & PnL',
     tabLiquidation: 'Liquidation & Margin',
     tabHeatmaps: 'Sensitivity Heatmaps',
@@ -236,7 +237,7 @@ export const TRANSLATIONS = {
     secMarket: 'Доходности и рынок',
     llpApr: 'Номинальный LLP APR (%)',
     compoundLlp: 'Реинвест LLP (ежедневно)',
-    litPrice: 'Цена входа LIT ($)',
+    litPrice: 'Цена покупки LIT ($)',
     litStakingApr: 'APR стейкинга LIT (%)',
     riskFreeApr: 'Безрисковая ставка (%)',
 
@@ -291,6 +292,7 @@ export const TRANSLATIONS = {
     risk_critical: 'КРИТИЧ.',
 
     // Tabs
+    tabQuant: 'Квант-анализ и история',
     tabOverview: 'Обзор и скидка',
     tabStress: 'Цена LIT и PnL',
     tabLiquidation: 'Ликвидация и маржа',

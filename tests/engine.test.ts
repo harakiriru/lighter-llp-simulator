@@ -5,11 +5,14 @@ import {
   buildComparisonMatrix,
   buildFundingDecaySeries,
   buildFundingLeverageHeatmap,
+  buildHistoricalFundingSeries,
   buildPriceAprHeatmap,
   buildPriceScenarioCurve,
   buildPumpSurvivalFrontier,
+  buildQuantRiskReport,
   calculateSimulation,
   evaluateStressScenario,
+  runHistoricalBacktest,
   runMonteCarloSimulation,
   solveMarginFractionForTargetPump,
 } from '../src/engine';
@@ -243,5 +246,38 @@ describe('Lighter LLP Quant Engine — Core Formulas', () => {
     expect(mc1.hedgedMedianRoiPct).toBe(mc2.hedgedMedianRoiPct);
     expect(mc1.hedgedLiquidationProbPct).toBe(mc2.hedgedLiquidationProbPct);
     expect(mc1.fanChart.length).toBeGreaterThan(5);
+  });
+
+  it('backtests real 338-day Lighter history (Bottom vs Top entries) and computes 6-pillar IC Quant Report', () => {
+    const bottomBt = runHistoricalBacktest('2026-03-31', ZERO_FRICTION_BASE, {
+      useIntradayExtreme: true,
+    });
+    expect(bottomBt.entryLitPrice).toBeCloseTo(0.7783, 4);
+    expect(bottomBt.capitalEfficiencyUnhedgedPct).toBeGreaterThan(92);
+    expect(bottomBt.unhedged.totalRoiPct).toBeGreaterThan(20);
+    // 2x unmonitored short from bottom gets liquidated on the 7x rally!
+    expect(bottomBt.hedgedFixed.liquidated).toBe(true);
+    // Rebalanced hedge survives with positive return but requires substantial top-up cash
+    expect(bottomBt.hedgedRebalanced.liquidated).toBe(false);
+    expect(bottomBt.hedgedRebalanced.peakExtraTopUpUsd).toBeGreaterThan(3000);
+
+    const topBt = runHistoricalBacktest('2026-09-24', ZERO_FRICTION_BASE, {
+      useIntradayExtreme: true,
+    });
+    expect(topBt.entryLitPrice).toBeCloseTo(5.5632, 4);
+    expect(topBt.capitalEfficiencyUnhedgedPct).toBeLessThan(65);
+    // Entering unhedged at ATH lost heavily; hedged stayed profitable with no liquidation!
+    expect(topBt.unhedged.totalRoiPct).toBeLessThan(-15);
+    expect(topBt.hedgedFixed.liquidated).toBe(false);
+    expect(topBt.hedgedFixed.totalRoiPct).toBeGreaterThan(1);
+
+    const fundingSeries = buildHistoricalFundingSeries();
+    expect(fundingSeries.length).toBe(338);
+    expect(fundingSeries[fundingSeries.length - 1].cumulativeShortPct).toBeCloseTo(11.98, 1);
+
+    const report = buildQuantRiskReport(ZERO_FRICTION_BASE);
+    expect(report.pillars.length).toBe(6);
+    expect(report.cohorts.cohortsCount).toBeGreaterThan(140);
+    expect(report.max3dPumpPct).toBeGreaterThan(50);
   });
 });

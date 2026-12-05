@@ -22,13 +22,14 @@ import {
 import { TooltipProvider } from './components/ui/primitives';
 import { SidebarControls } from './components/SidebarControls';
 import { KpiStrip } from './components/KpiStrip';
+import { QuantMemoTab } from './components/QuantMemoTab';
 import { OverviewTab } from './components/OverviewTab';
 import { StressTab } from './components/StressTab';
 import { LiquidationTab } from './components/LiquidationTab';
 import { HeatmapsTab } from './components/HeatmapsTab';
 import { MonteCarloTab } from './components/MonteCarloTab';
 
-type TabId = 'overview' | 'stress' | 'liquidation' | 'heatmaps' | 'montecarlo';
+type TabId = 'quant' | 'overview' | 'stress' | 'liquidation' | 'heatmaps' | 'montecarlo';
 
 function detectInitialLang(): Lang {
   if (typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('ru')) {
@@ -47,7 +48,7 @@ export function App() {
     )
   );
   const [activePreset, setActivePreset] = useState<string | null>('live_2x');
-  const [activeTab, setActiveTab] = useState<TabId>('overview');
+  const [activeTab, setActiveTab] = useState<TabId>('quant');
   const [syncing, setSyncing] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -114,6 +115,7 @@ export function App() {
   };
 
   const tabs: Array<{ id: TabId; label: string }> = [
+    { id: 'quant', label: t.tabQuant },
     { id: 'overview', label: t.tabOverview },
     { id: 'stress', label: t.tabStress },
     { id: 'liquidation', label: t.tabLiquidation },
@@ -347,6 +349,9 @@ export function App() {
 
               {/* Active Research View */}
               <div>
+                {activeTab === 'quant' && (
+                  <QuantMemoTab result={result} lang={lang} onApplyParams={updateParams} />
+                )}
                 {activeTab === 'overview' && <OverviewTab result={result} lang={lang} />}
                 {activeTab === 'stress' && <StressTab result={result} lang={lang} />}
                 {activeTab === 'liquidation' && <LiquidationTab result={result} lang={lang} />}

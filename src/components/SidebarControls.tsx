@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import type { LighterLiveSnapshot, SimulationParams, SimulationResult } from '../engine';
+import { HISTORICAL_ANCHORS, HISTORICAL_FUNDING_STATS } from '../data/lighterHistory';
 import type { Lang } from '../i18n/translations';
 import { TRANSLATIONS } from '../i18n/translations';
 import { fmtNum, fmtUsd } from '../utils/format';
@@ -91,10 +92,18 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
   const horizonPills = [7, 30, 90, 180, 365];
   const venueMap = snapshot.venueFundingAprPct;
   const fundingVenues = [
+    { id: 'hist', label: lang === 'ru' ? 'Ист. 337д' : 'Hist 337d', value: HISTORICAL_FUNDING_STATS.meanAprPct },
+    { id: '90d', label: lang === 'ru' ? 'Ср. 90д' : '90d Avg', value: HISTORICAL_FUNDING_STATS.recent90dAvgAprPct },
     { id: 'lighter', label: 'Lighter', value: venueMap.lighter ?? -15.77 },
     { id: 'hl', label: 'HL', value: venueMap.hyperliquid ?? 10.95 },
     { id: 'bybit', label: 'Bybit', value: venueMap.bybit ?? -38.48 },
     { id: 'zero', label: '0%', value: 0 },
+  ];
+  const litPriceAnchors = [
+    { id: 'bottom', label: lang === 'ru' ? 'Дно' : 'ATL', price: HISTORICAL_ANCHORS.bottom.price },
+    { id: 'now', label: lang === 'ru' ? 'Сейчас' : 'Now', price: Number(snapshot.litPrice.toFixed(4)) },
+    { id: 'launch', label: lang === 'ru' ? 'Старт' : 'Launch', price: HISTORICAL_ANCHORS.launch.price },
+    { id: 'top', label: lang === 'ru' ? 'Хай' : 'ATH', price: HISTORICAL_ANCHORS.top.price },
   ];
 
   const heroUnit =
@@ -206,33 +215,79 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
         </div>
       </div>
 
-      {/* Section 2: Yields & Market */}
+      {/* Section 2: LIT Purchase Price & Yields */}
       <div className="space-y-3.5 p-5">
-        <div className="text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
-          {t.secMarket}
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
+            {t.secMarket}
+          </span>
+          <span className="font-mono-num text-[11px] text-[#63636E]">
+            LIT {fmtUsd(result.capital.stakedLitUsd)}
+          </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        {/* Prominent LIT Buy Price + Historical Bottom / Now / Top Anchors */}
+        <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#0A0A0B] p-3">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-medium text-[#D4D4D8]">{t.litPrice}</span>
+            <InfoTooltip
+              content={
+                lang === 'ru'
+                  ? 'Цена покупки токена LIT определяет, сколько капитала заморожено на каждые $10 в LLP. На дне ($0.78) эфф. капитала 92.8%, на хае ($5.56) — только 64.3%.'
+                  : 'Your LIT acquisition price directly sets capital locked per $10 in LLP: 92.8% efficiency at $0.78 ATL vs only 64.3% at $5.56 ATH.'
+              }
+            />
+          </div>
+          <div className="relative flex items-center">
+            <span className="pointer-events-none absolute left-2.5 text-sm font-mono-num text-[#63636E]">
+              $
+            </span>
+            <input
+              type="number"
+              min={0.01}
+              step={0.05}
+              value={Number.isFinite(params.litPrice) ? params.litPrice : 0}
+              onChange={(e) => {
+                const parsed = Number(e.target.value);
+                if (Number.isFinite(parsed)) onChange({ litPrice: Math.max(0.01, parsed) });
+              }}
+              className="w-full rounded-lg border border-white/[0.08] bg-[#111113] py-1.5 pl-6 pr-2.5 text-base font-semibold font-mono-num text-[#FAFAFA] outline-none transition-colors focus:border-[#3B82F6]/70"
+            />
+          </div>
+          <div className="grid grid-cols-4 gap-1">
+            {litPriceAnchors.map((a) => {
+              const active = Math.abs(params.litPrice - a.price) < 0.03;
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => onChange({ litPrice: a.price })}
+                  className={`flex flex-col items-center rounded-md border py-1 text-[10px] transition-colors ${
+                    active
+                      ? 'border-[#3B82F6]/50 bg-[#3B82F6]/[0.14] text-[#FAFAFA]'
+                      : 'border-white/[0.06] bg-[#111113] text-[#8E8E98] hover:border-white/[0.15] hover:text-[#FAFAFA]'
+                  }`}
+                >
+                  <span>{a.label}</span>
+                  <span className="font-mono-num text-[10px] text-[#A1A1AA]">
+                    ${a.price.toFixed(2)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
           <InlineField
-            label={t.llpApr}
+            label="LLP APR"
             value={params.llpAprPct}
             onChange={(v) => onChange({ llpAprPct: v })}
             step={0.5}
             suffix="%"
           />
           <InlineField
-            label={t.litPrice}
-            value={params.litPrice}
-            onChange={(v) => onChange({ litPrice: Math.max(0.01, v) })}
-            min={0.01}
-            step={0.05}
-            prefix="$"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <InlineField
-            label={t.litStakingApr}
+            label={lang === 'ru' ? 'Стейк LIT' : 'Stake APR'}
             value={params.litStakingAprPct}
             onChange={(v) => onChange({ litStakingAprPct: Math.max(0, v) })}
             min={0}
@@ -240,7 +295,7 @@ export const SidebarControls: React.FC<SidebarControlsProps> = ({
             suffix="%"
           />
           <InlineField
-            label={t.riskFreeApr}
+            label={lang === 'ru' ? 'Безриск.' : 'Risk-Free'}
             value={params.riskFreeAprPct}
             onChange={(v) => onChange({ riskFreeAprPct: v })}
             step={0.25}

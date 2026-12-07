@@ -14,6 +14,7 @@ import {
   buildPumpSurvivalFrontier,
   buildQuantRiskReport,
   calculateSimulation,
+  computeMultipleSpreadStats,
   evaluateStressScenario,
   runHistoricalBacktest,
   runMonteCarloSimulation,
@@ -419,5 +420,21 @@ describe('Lighter LLP Quant Engine — Core Formulas', () => {
     expect(pair30.modeComparison.length).toBe(4);
     expect(pair30.stressScenarios.length).toBe(4);
     expect(pair30.rollingSeries.length).toBe(30);
+
+    // Historical valuation multiple spread distribution stats (mean, min, max, days near parity, streak)
+    const fullCmp = buildFundamentalsComparison(undefined, undefined, { timeframe: 'all' });
+    const psStats = computeMultipleSpreadStats(
+      fullCmp.alignedMultiplesSeries.map((d) => ({
+        date: d.date,
+        lit: d.litPsMcap,
+        hype: d.hypePsMcap,
+      }))
+    );
+    expect(psStats).not.toBeNull();
+    expect(psStats!.totalDays).toBe(339);
+    expect(psStats!.litMin).toBeLessThan(psStats!.litMean);
+    expect(psStats!.litMean).toBeLessThan(psStats!.litMax);
+    expect(psStats!.daysNearParity).toBeGreaterThan(20);
+    expect(psStats!.longestDeepDiscountStreakDays).toBeGreaterThan(100);
   });
 });

@@ -7,6 +7,7 @@ import type { FundamentalsLiveBundle } from '../services/fundamentalsApi';
 import {
   buildFundamentalsComparison,
   classifyDivergence,
+  computeMultipleSpreadStats,
   type DivergenceDiagnosis,
   type FundamentalsTimeframe,
   type ProtocolFundamentalSnapshot,
@@ -807,21 +808,53 @@ export const FundamentalsTab: React.FC<FundamentalsTabProps> = ({
     },
   ];
 
+  // Historical Rolling Multiples Series & Spread Stats (respects MCap / FDV + Timeframe!)
+  const multiplesPoints = useMemo(
+    () =>
+      report.alignedMultiplesSeries.map((d) => ({
+        date: d.date,
+        lit:
+          multipleKey === 'pf'
+            ? isFdv
+              ? d.litPfFdv
+              : d.litPfMcap
+            : multipleKey === 'ps'
+              ? isFdv
+                ? d.litPsFdv
+                : d.litPsMcap
+              : multipleKey === 'tvl'
+                ? isFdv
+                  ? d.litFdvTvl
+                  : d.litMcapTvl
+                : d.litPriceIdx,
+        hype:
+          multipleKey === 'pf'
+            ? isFdv
+              ? d.hypePfFdv
+              : d.hypePfMcap
+            : multipleKey === 'ps'
+              ? isFdv
+                ? d.hypePsFdv
+                : d.hypePsMcap
+              : multipleKey === 'tvl'
+                ? isFdv
+                  ? d.hypeFdvTvl
+                  : d.hypeMcapTvl
+                : d.hypePriceIdx,
+      })),
+    [report.alignedMultiplesSeries, multipleKey, isFdv]
+  );
+
+  const multipleSpreadStats = useMemo(
+    () => computeMultipleSpreadStats(multiplesPoints),
+    [multiplesPoints]
+  );
+
   // Historical Rolling Multiples Chart (respects MCap / FDV toggle!)
   const multiplesOption = useMemo<EChartsCoreOption>(() => {
-    const dates = report.alignedMultiplesSeries.map((d) => d.date);
-    const litSeries = report.alignedMultiplesSeries.map((d) => {
-      if (multipleKey === 'pf') return isFdv ? d.litPfFdv : d.litPfMcap;
-      if (multipleKey === 'ps') return isFdv ? d.litPsFdv : d.litPsMcap;
-      if (multipleKey === 'tvl') return isFdv ? d.litFdvTvl : d.litMcapTvl;
-      return d.litPriceIdx;
-    });
-    const hypeSeries = report.alignedMultiplesSeries.map((d) => {
-      if (multipleKey === 'pf') return isFdv ? d.hypePfFdv : d.hypePfMcap;
-      if (multipleKey === 'ps') return isFdv ? d.hypePsFdv : d.hypePsMcap;
-      if (multipleKey === 'tvl') return isFdv ? d.hypeFdvTvl : d.hypeMcapTvl;
-      return d.hypePriceIdx;
-    });
+    const dates = multiplesPoints.map((d) => d.date);
+    const litSeries = multiplesPoints.map((d) => d.lit);
+    const hypeSeries = multiplesPoints.map((d) => d.hype);
     const unit = multipleKey === 'price' ? '' : 'x';
 
     return {
@@ -910,7 +943,7 @@ export const FundamentalsTab: React.FC<FundamentalsTabProps> = ({
         },
       ],
     };
-  }, [report.alignedMultiplesSeries, multipleKey, isFdv, basisLabel, isRu]);
+  }, [multiplesPoints, multipleKey, basisLabel, isRu]);
 
   // Valuation targets for visual range bars
   const valuationTargets = [
@@ -1614,8 +1647,8 @@ export const FundamentalsTab: React.FC<FundamentalsTabProps> = ({
       </div>
 
       {/* 5. Historical Rolling Multiples Comparison (Synced with MCap/FDV toggle) */}
-      <Surface>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <Surface className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-[#FAFAFA]">
               {isRu
@@ -1624,8 +1657,8 @@ export const FundamentalsTab: React.FC<FundamentalsTabProps> = ({
             </h3>
             <p className="mt-0.5 text-xs text-[#71717A]">
               {isRu
-                ? 'Показывает, как сжималась оценка LIT относительно Hyperliquid в течение 2026 года. Ниже линия = дешевле токен.'
-                : 'Tracks LIT multiple compression relative to Hyperliquid across 2026. Lower line = cheaper valuation.'}
+                ? 'Показывает, как сжималась оценка LIT относительно Hyperliquid в течение окна. Ниже линия = дешевле токен.'
+                : 'Tracks LIT multiple compression relative to Hyperliquid across the window. Lower line = cheaper valuation.'}
             </p>
           </div>
           <div className="w-80">
@@ -1641,6 +1674,158 @@ export const FundamentalsTab: React.FC<FundamentalsTabProps> = ({
             />
           </div>
         </div>
+
+        {/* Spread Distribution Stats: Mean, Median, Min, Max & Days Near Parity / Deep Discount */}
+        {multipleSpreadStats && (() => {
+          const ms = multipleSpreadStats;
+          const unit = multipleKey === 'price' ? '' : 'x';
+          const dec = multipleKey === 'tvl' ? 2 : 1;
+          const rangeSpan = Math.max(1, ms.discountMaxPct - ms.discountMinPct);
+          const nowPosPct = Math.min(98, Math.max(2, ((ms.discountNowPct - ms.discountMinPct) / rangeSpan) * 100));
+          const avgPosPct = Math.min(98, Math.max(2, ((ms.discountMeanPct - ms.discountMinPct) / rangeSpan) * 100));
+
+          return (
+            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
+              {/* 1. LIT Avg / Min / Max */}
+              <div className="rounded-xl border border-white/[0.06] bg-[#0A0A0B] p-3">
+                <div className="flex items-center justify-between text-[10px] text-[#71717A]">
+                  <span className="font-medium text-[#93C5FD]">LIT ({ms.totalDays}{isRu ? 'д' : 'd'})</span>
+                  <span className="font-mono-num">
+                    {isRu ? 'Мед' : 'Med'} {ms.litMedian.toFixed(dec)}{unit}
+                  </span>
+                </div>
+                <div className="mt-1 flex items-baseline gap-1.5 font-mono-num">
+                  <span className="text-base font-semibold text-[#FAFAFA]">
+                    {ms.litMean.toFixed(dec)}{unit}
+                  </span>
+                  <span className="text-[10px] text-[#71717A]">{isRu ? 'средн.' : 'avg'}</span>
+                </div>
+                <div className="mt-1 flex items-center justify-between font-mono-num text-[10px] text-[#71717A]">
+                  <span>Min <strong className="text-[#D4D4D8]">{ms.litMin.toFixed(dec)}{unit}</strong></span>
+                  <span>Max <strong className="text-[#D4D4D8]">{ms.litMax.toFixed(dec)}{unit}</strong></span>
+                </div>
+              </div>
+
+              {/* 2. HYPE Avg / Min / Max */}
+              <div className="rounded-xl border border-white/[0.06] bg-[#0A0A0B] p-3">
+                <div className="flex items-center justify-between text-[10px] text-[#71717A]">
+                  <span className="font-medium text-[#E4E4E7]">HYPE ({ms.totalDays}{isRu ? 'д' : 'd'})</span>
+                  <span className="font-mono-num">
+                    {isRu ? 'Мед' : 'Med'} {ms.hypeMedian.toFixed(dec)}{unit}
+                  </span>
+                </div>
+                <div className="mt-1 flex items-baseline gap-1.5 font-mono-num">
+                  <span className="text-base font-semibold text-[#FAFAFA]">
+                    {ms.hypeMean.toFixed(dec)}{unit}
+                  </span>
+                  <span className="text-[10px] text-[#71717A]">{isRu ? 'средн.' : 'avg'}</span>
+                </div>
+                <div className="mt-1 flex items-center justify-between font-mono-num text-[10px] text-[#71717A]">
+                  <span>Min <strong className="text-[#D4D4D8]">{ms.hypeMin.toFixed(dec)}{unit}</strong></span>
+                  <span>Max <strong className="text-[#D4D4D8]">{ms.hypeMax.toFixed(dec)}{unit}</strong></span>
+                </div>
+              </div>
+
+              {/* 3. LIT Discount vs HYPE (Now / Avg / Min / Max + Range Bar) */}
+              <div className="rounded-xl border border-white/[0.06] bg-[#0A0A0B] p-3">
+                <div className="flex items-center justify-between text-[10px] text-[#71717A]">
+                  <span>{isRu ? 'Дисконт LIT к HYPE' : 'LIT Spread vs HYPE'}</span>
+                  <span className="font-mono-num">
+                    {isRu ? 'Средн.' : 'Avg'} {fmtPct(ms.discountMeanPct, 0, true)}
+                  </span>
+                </div>
+                <div className="mt-1 flex items-baseline gap-1.5 font-mono-num">
+                  <span
+                    className={`text-base font-semibold ${
+                      ms.discountNowPct <= -35 ? 'text-[#34D399]' : 'text-[#FAFAFA]'
+                    }`}
+                  >
+                    {fmtPct(ms.discountNowPct, 1, true)}
+                  </span>
+                  <span className="text-[10px] text-[#71717A]">
+                    P{ms.discountPercentilePct.toFixed(0)}
+                  </span>
+                </div>
+                <div className="mt-1.5 space-y-1">
+                  <div className="relative h-1.5 w-full rounded-full bg-white/[0.06]">
+                    <span
+                      className="absolute top-0 bottom-0 w-[1.5px] bg-white/40"
+                      style={{ left: `${avgPosPct}%` }}
+                      title={`Avg ${fmtPct(ms.discountMeanPct, 1, true)}`}
+                    />
+                    <span
+                      className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#34D399]"
+                      style={{ left: `${nowPosPct}%` }}
+                      title={`Now ${fmtPct(ms.discountNowPct, 1, true)}`}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between font-mono-num text-[9px] text-[#63636E]">
+                    <span>{fmtPct(ms.discountMinPct, 0, true)}</span>
+                    <span>{fmtPct(ms.discountMaxPct, 0, true)}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4. Days Near Parity (Discount >= -15%) */}
+              <div className="rounded-xl border border-white/[0.06] bg-[#0A0A0B] p-3">
+                <div className="flex items-center justify-between text-[10px] text-[#71717A]">
+                  <span>{isRu ? 'Дней у паритета (≥−15%)' : 'Days Near Parity (≥−15%)'}</span>
+                  <InfoTooltip
+                    content={
+                      isRu
+                        ? 'Сколько дней за выбранное окно дисконт LIT к HYPE сходился до −15% и выше (линии почти пересекались).'
+                        : 'Number of days in the window where LIT traded within −15% of HYPE (or at a premium).'
+                    }
+                  />
+                </div>
+                <div className="mt-1 flex items-baseline gap-1.5 font-mono-num">
+                  <span className="text-base font-semibold text-[#FAFAFA]">
+                    {ms.daysNearParity}{isRu ? 'д' : 'd'}
+                  </span>
+                  <span className="text-[11px] text-[#8E8E98]">
+                    / {ms.totalDays}{isRu ? 'д' : 'd'} ({ms.pctTimeNearParity.toFixed(0)}%)
+                  </span>
+                </div>
+                <div className="mt-1 text-[10px] text-[#63636E]">
+                  {isRu ? 'Время схождения линий' : 'Time spent near convergence'}
+                </div>
+              </div>
+
+              {/* 5. Longest Deep-Discount Streak (<= -35%) + Half-Life */}
+              <div className="col-span-2 rounded-xl border border-white/[0.06] bg-[#0A0A0B] p-3 lg:col-span-1">
+                <div className="flex items-center justify-between text-[10px] text-[#71717A]">
+                  <span>{isRu ? 'Серия дисконта ≤−35%' : 'Deep Discount (≤−35%)'}</span>
+                  <InfoTooltip
+                    content={
+                      isRu
+                        ? 'Максимальная непрерывная серия дней с дисконтом глубже −35% и период полураспада (Half-Life) возврата к среднему спреду.'
+                        : 'Longest unbroken streak of days below −35% discount, plus Ornstein-Uhlenbeck mean-reversion half-life.'
+                    }
+                  />
+                </div>
+                <div className="mt-1 flex items-baseline gap-1.5 font-mono-num">
+                  <span className="text-base font-semibold text-[#FCD34D]">
+                    {ms.longestDeepDiscountStreakDays}{isRu ? 'д' : 'd'}
+                  </span>
+                  <span className="text-[10px] text-[#8E8E98]">
+                    {isRu ? 'подряд' : 'streak'}
+                  </span>
+                </div>
+                <div className="mt-1 flex items-center justify-between font-mono-num text-[10px] text-[#71717A]">
+                  <span>
+                    {isRu ? 'Всего' : 'Total'}: <strong className="text-[#D4D4D8]">{ms.daysDeepDiscount}{isRu ? 'д' : 'd'}</strong>
+                  </span>
+                  {ms.ouHalfLifeDays !== null && (
+                    <span>
+                      HL <strong className="text-[#D4D4D8]">~{ms.ouHalfLifeDays.toFixed(0)}{isRu ? 'д' : 'd'}</strong>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         <EChart option={multiplesOption} height={275} />
       </Surface>
 

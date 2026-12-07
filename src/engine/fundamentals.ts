@@ -235,6 +235,143 @@ export function classifyDivergence(priceDeltaPct: number, fundamentalDeltaPct: n
   };
 }
 
+export interface MultipleSpreadStats {
+  totalDays: number;
+  litMean: number;
+  litMedian: number;
+  litMin: number;
+  litMinDate: string;
+  litMax: number;
+  litMaxDate: string;
+  hypeMean: number;
+  hypeMedian: number;
+  hypeMin: number;
+  hypeMinDate: string;
+  hypeMax: number;
+  hypeMaxDate: string;
+  discountNowPct: number;
+  discountMeanPct: number;
+  discountMedianPct: number;
+  discountMinPct: number; // Deepest discount (cheapest LIT vs HYPE)
+  discountMinDate: string;
+  discountMaxPct: number; // Narrowest discount / highest premium
+  discountMaxDate: string;
+  discountPercentilePct: number; // 0 = cheapest in window, 100 = most expensive
+  daysNearParity: number; // Days where discount >= -15% (and <= +15% if price, or >= -15% for multiples)
+  pctTimeNearParity: number;
+  daysDeepDiscount: number; // Days where discount <= -35%
+  longestDeepDiscountStreakDays: number;
+  ouHalfLifeDays: number | null;
+}
+
+export function computeMultipleSpreadStats(
+  points: Array<{ date: string; lit: number | null; hype: number | null }>
+): MultipleSpreadStats | null {
+  const valid = points.filter(
+    (p): p is { date: string; lit: number; hype: number } =>
+      p.lit != null && p.hype != null && Number.isFinite(p.lit) && Number.isFinite(p.hype) && p.hype > 1e-6
+  );
+  if (valid.length === 0) return null;
+
+  const n = valid.length;
+  const lits = valid.map((p) => p.lit);
+  const hypes = valid.map((p) => p.hype);
+  const discs = valid.map((p) => ((p.lit / p.hype) - 1) * 100);
+
+  const avg = (arr: number[]) => arr.reduce((s, v) => s + v, 0) / arr.length;
+  const med = (arr: number[]) => percentile(arr, 0.5);
+
+  let litMinIdx = 0;
+  let litMaxIdx = 0;
+  let hypeMinIdx = 0;
+  let hypeMaxIdx = 0;
+  let discMinIdx = 0;
+  let discMaxIdx = 0;
+  for (let i = 1; i < n; i++) {
+    if (lits[i] < lits[litMinIdx]) litMinIdx = i;
+    if (lits[i] > lits[litMaxIdx]) litMaxIdx = i;
+    if (hypes[i] < hypes[hypeMinIdx]) hypeMinIdx = i;
+    if (hypes[i] > hypes[hypeMaxIdx]) hypeMaxIdx = i;
+    if (discs[i] < discs[discMinIdx]) discMinIdx = i;
+    if (discs[i] > discs[discMaxIdx]) discMaxIdx = i;
+  }
+
+  const discountNowPct = discs[n - 1];
+  const cheaperOrEqual = discs.filter((d) => d <= discountNowPct).length;
+  const discountPercentilePct = (cheaperOrEqual / n) * 100;
+
+  let daysNearParity = 0;
+  let daysDeepDiscount = 0;
+  let longestDeepDiscountStreakDays = 0;
+  let curStreak = 0;
+
+  for (const d of discs) {
+    if (d >= -15) daysNearParity++;
+    if (d <= -35) {
+      daysDeepDiscount++;
+      curStreak++;
+      if (curStreak > longestDeepDiscountStreakDays) {
+        longestDeepDiscountStreakDays = curStreak;
+      }
+    } else {
+      curStreak = 0;
+    }
+  }
+
+  // Ornstein-Uhlenbeck mean-reversion half-life on discount series
+  let ouHalfLifeDays: number | null = null;
+  if (n >= 15) {
+    const x = discs.slice(0, -1);
+    const dx = discs.slice(1).map((v, i) => v - x[i]);
+    const mx = avg(x);
+    const mdx = avg(dx);
+    let num = 0;
+    let den = 0;
+    for (let i = 0; i < x.length; i++) {
+      num += (x[i] - mx) * (dx[i] - mdx);
+      den += (x[i] - mx) ** 2;
+    }
+    if (den > 1e-9) {
+      const b = num / den;
+      if (b < -1e-4 && 1 + b > 0) {
+        const hl = -Math.log(2) / Math.log(1 + b);
+        if (Number.isFinite(hl) && hl > 0 && hl < 1000) {
+          ouHalfLifeDays = Number(hl.toFixed(1));
+        }
+      }
+    }
+  }
+
+  return {
+    totalDays: n,
+    litMean: avg(lits),
+    litMedian: med(lits),
+    litMin: lits[litMinIdx],
+    litMinDate: valid[litMinIdx].date,
+    litMax: lits[litMaxIdx],
+    litMaxDate: valid[litMaxIdx].date,
+    hypeMean: avg(hypes),
+    hypeMedian: med(hypes),
+    hypeMin: hypes[hypeMinIdx],
+    hypeMinDate: valid[hypeMinIdx].date,
+    hypeMax: hypes[hypeMaxIdx],
+    hypeMaxDate: valid[hypeMaxIdx].date,
+    discountNowPct,
+    discountMeanPct: avg(discs),
+    discountMedianPct: med(discs),
+    discountMinPct: discs[discMinIdx],
+    discountMinDate: valid[discMinIdx].date,
+    discountMaxPct: discs[discMaxIdx],
+    discountMaxDate: valid[discMaxIdx].date,
+    discountPercentilePct,
+    daysNearParity,
+    pctTimeNearParity: (daysNearParity / n) * 100,
+    daysDeepDiscount,
+    longestDeepDiscountStreakDays,
+    ouHalfLifeDays,
+  };
+}
+
 export function analyzeProtocolFundamentals(
   history: FundamentalDayBar[],
   meta: ProtocolTokenMetadata,

@@ -15,11 +15,13 @@ import {
 import { fmtCompactUsd, fmtNum, fmtPct, fmtPrice } from '../utils/format';
 import { InfoTooltip, SegmentedControl, Slider, Surface } from './ui/primitives';
 import { BASE_TOOLTIP, CHART_THEME, EChart } from './charts/EChart';
+import { PairBetaCalculator } from './PairBetaCalculator';
 
 interface FundamentalsTabProps {
   bundle: FundamentalsLiveBundle;
   syncing: boolean;
   onSync: () => void;
+  defaultLitFundingAprPct?: number;
   lang: Lang;
 }
 
@@ -684,6 +686,7 @@ export const FundamentalsTab: React.FC<FundamentalsTabProps> = ({
   bundle,
   syncing,
   onSync,
+  defaultLitFundingAprPct = -35.92,
   lang,
 }) => {
   const isRu = lang === 'ru';
@@ -1483,6 +1486,14 @@ export const FundamentalsTab: React.FC<FundamentalsTabProps> = ({
           />
         </Surface>
       </div>
+
+      {/* 3.5. Actionable Beta-Neutral & Vol-Parity Pair Calculator (Long LIT / Short HYPE) */}
+      <PairBetaCalculator
+        lighterHistory={bundle.lighter}
+        hyperliquidHistory={bundle.hyperliquid}
+        defaultLitFundingAprPct={defaultLitFundingAprPct}
+        lang={lang}
+      />
 
       {/* 4. Synchronized, De-Noised Price vs Fundamentals Charts */}
       <div className="space-y-3">

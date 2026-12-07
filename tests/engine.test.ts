@@ -8,6 +8,7 @@ import {
   buildFundamentalsComparison,
   buildHistoricalFundingSeries,
   buildHlpComparison,
+  buildPairBetaAnalysis,
   buildPriceAprHeatmap,
   buildPriceScenarioCurve,
   buildPumpSurvivalFrontier,
@@ -388,5 +389,35 @@ describe('Lighter LLP Quant Engine — Core Formulas', () => {
     expect(fdvView.lighter.pfFdv).toBeGreaterThan(fdvView.lighter.pfMcap * 3.5);
     expect(fdvView.lighter.p98Caps.feesUsd).toBeGreaterThan(0);
     expect(['compression', 'aligned', 'expansion']).toContain(fdvView.lighter.overallRegime.regime);
+  });
+
+  it('computes empirical LIT/HYPE pair beta, vol-parity sizing, dual-leg carry & stress scenarios', () => {
+    const pair30 = buildPairBetaAnalysis(undefined, undefined, {
+      lookback: '30d',
+      sizingMode: 'vol_parity',
+      totalMarginUsd: 10_000,
+      grossLeverage: 2.0,
+      litFundingAprPct: -35.92,
+      hypeFundingAprPct: 10.95,
+    });
+
+    // Conservation of gross notional & allocated margin
+    expect(pair30.longLitUsd + pair30.shortHypeUsd).toBeCloseTo(20_000, 4);
+    expect(pair30.longMarginUsd + pair30.shortMarginUsd).toBeCloseTo(10_000, 4);
+    expect(pair30.shortHypeUsd / pair30.longLitUsd).toBeCloseTo(pair30.volRatio, 4);
+
+    // Empirical regime sanity: LIT is more volatile than HYPE & crash-day beta exceeds OLS beta
+    expect(pair30.volRatio).toBeGreaterThan(1.4);
+    expect(pair30.downsideBeta).toBeGreaterThan(pair30.olsBeta);
+
+    // Both legs earn positive funding carry when LIT funding < 0 and HYPE funding > 0
+    expect(pair30.litCarryUsdYr).toBeGreaterThan(2000);
+    expect(pair30.hypeCarryUsdYr).toBeGreaterThan(1000);
+    expect(pair30.netCarryAprOnMarginPct).toBeGreaterThan(35);
+
+    // 4 standard modes + 4 stress scenarios + 30 rolling points
+    expect(pair30.modeComparison.length).toBe(4);
+    expect(pair30.stressScenarios.length).toBe(4);
+    expect(pair30.rollingSeries.length).toBe(30);
   });
 });

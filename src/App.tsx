@@ -361,6 +361,7 @@ export function App() {
               bundle={fundamentalsBundle}
               syncing={syncingFundamentals}
               onSync={handleSyncFundamentals}
+              defaultLitFundingAprPct={snapshot.litFundingAprPct}
               lang={lang}
             />
           ) : (

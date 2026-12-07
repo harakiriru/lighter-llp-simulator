@@ -5,6 +5,7 @@ import {
   buildComparisonMatrix,
   buildFundingDecaySeries,
   buildFundingLeverageHeatmap,
+  buildFundamentalsComparison,
   buildHistoricalFundingSeries,
   buildHlpComparison,
   buildPriceAprHeatmap,
@@ -321,5 +322,37 @@ describe('Lighter LLP Quant Engine — Core Formulas', () => {
     expect(postFeb4.llpHedgedCagrPct).toBeGreaterThan(10);
     expect(postFeb4.alphaVsHlpPp).toBeGreaterThan(7);
     expect(cmp.breakevenFundingVsHlpAprPct).toBeLessThan(-20);
+  });
+
+  it('computes Lighter (LIT) vs Hyperliquid (HYPE) fundamental multiples, correlations & implied fair value', () => {
+    const f = buildFundamentalsComparison(undefined, undefined, {
+      timeframe: 'all',
+      valuationHaircutPct: 0,
+    });
+
+    expect(f.lighter.series.length).toBe(339);
+    expect(f.hyperliquid.series.length).toBe(339);
+
+    // Exact 30d Fees & Revenue sanity against verified DefiLlama numbers
+    expect(f.lighter.fees30dUsd).toBeGreaterThan(10_000_000);
+    expect(f.lighter.fees30dUsd).toBeLessThan(11_000_000);
+    expect(f.hyperliquid.fees30dUsd).toBeGreaterThan(120_000_000);
+
+    // LIT trades at substantial valuation discount to HYPE on P/F, P/S, and MCap/TVL
+    expect(f.lighter.pfMcap).toBeLessThan(f.hyperliquid.pfMcap);
+    expect(f.lighter.psMcap).toBeLessThan(f.hyperliquid.psMcap);
+    expect(f.lighter.mcapToTvl).toBeLessThan(f.hyperliquid.mcapToTvl);
+    expect(f.relative.pfDiscountVsHypePct).toBeLessThan(-40);
+
+    // Implied LIT fair value at 0% haircut > current price; with 40% haircut shrinks proportionally
+    expect(f.impliedFairValue.byPsPrice).toBeGreaterThan(f.lighter.latestPrice);
+    const discounted = buildFundamentalsComparison(undefined, undefined, {
+      timeframe: 'all',
+      valuationHaircutPct: 40,
+    });
+    expect(discounted.impliedFairValue.byPsPrice).toBeCloseTo(
+      f.impliedFairValue.byPsPrice * 0.6,
+      3
+    );
   });
 });

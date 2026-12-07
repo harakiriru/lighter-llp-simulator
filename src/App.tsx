@@ -10,6 +10,11 @@ import {
 import type { LighterLiveSnapshot, SimulationParams } from './engine';
 import { fetchLiveLighterSnapshot } from './services/lighterApi';
 import { fetchLiveHlpSnapshot } from './services/hlpApi';
+import {
+  DEFAULT_FUNDAMENTALS_BUNDLE,
+  fetchLiveFundamentalsBundle,
+} from './services/fundamentalsApi';
+import type { FundamentalsLiveBundle } from './services/fundamentalsApi';
 import { DEFAULT_HLP_SNAPSHOT } from './data/hlpHistory';
 import type { HlpSnapshotMeta } from './data/hlpHistory';
 import { TRANSLATIONS } from './i18n/translations';
@@ -27,19 +32,32 @@ import { SidebarControls } from './components/SidebarControls';
 import { KpiStrip } from './components/KpiStrip';
 import { QuantMemoTab } from './components/QuantMemoTab';
 import { HlpCompareTab } from './components/HlpCompareTab';
+import { FundamentalsTab } from './components/FundamentalsTab';
 import { OverviewTab } from './components/OverviewTab';
 import { StressTab } from './components/StressTab';
 import { LiquidationTab } from './components/LiquidationTab';
 import { HeatmapsTab } from './components/HeatmapsTab';
 import { MonteCarloTab } from './components/MonteCarloTab';
 
-type TabId = 'quant' | 'hlp' | 'overview' | 'stress' | 'liquidation' | 'heatmaps' | 'montecarlo';
+type TabId =
+  | 'quant'
+  | 'hlp'
+  | 'fundamentals'
+  | 'overview'
+  | 'stress'
+  | 'liquidation'
+  | 'heatmaps'
+  | 'montecarlo';
 
 export function App() {
   const [lang, setLang] = useState<Lang>('en');
   const [snapshot, setSnapshot] = useState<LighterLiveSnapshot>(DEFAULT_LIGHTER_SNAPSHOT);
   const [hlpSnapshot, setHlpSnapshot] = useState<HlpSnapshotMeta>(DEFAULT_HLP_SNAPSHOT);
   const [syncingHlp, setSyncingHlp] = useState(false);
+  const [fundamentalsBundle, setFundamentalsBundle] = useState<FundamentalsLiveBundle>(
+    DEFAULT_FUNDAMENTALS_BUNDLE
+  );
+  const [syncingFundamentals, setSyncingFundamentals] = useState(false);
   const [params, setParams] = useState<SimulationParams>(() =>
     decodeParamsFromSearch(
       typeof window !== 'undefined' ? window.location.search : '',
@@ -104,6 +122,18 @@ export function App() {
     }
   };
 
+  const handleSyncFundamentals = async () => {
+    setSyncingFundamentals(true);
+    setSyncNotice(null);
+    try {
+      const { bundle, warning } = await fetchLiveFundamentalsBundle();
+      setFundamentalsBundle(bundle);
+      if (warning) setSyncNotice(warning);
+    } finally {
+      setSyncingFundamentals(false);
+    }
+  };
+
   const handleShareUrl = async () => {
     const query = encodeParamsToSearch(params);
     const fullUrl = `${window.location.origin}${window.location.pathname}${query}`;
@@ -128,6 +158,7 @@ export function App() {
   const tabs: Array<{ id: TabId; label: string }> = [
     { id: 'quant', label: t.tabQuant },
     { id: 'hlp', label: t.tabHlp },
+    { id: 'fundamentals', label: t.tabFundamentals },
     { id: 'overview', label: t.tabOverview },
     { id: 'stress', label: t.tabStress },
     { id: 'liquidation', label: t.tabLiquidation },
@@ -370,6 +401,14 @@ export function App() {
                     hlpSnapshot={hlpSnapshot}
                     syncingHlp={syncingHlp}
                     onSyncHlp={handleSyncHlp}
+                    lang={lang}
+                  />
+                )}
+                {activeTab === 'fundamentals' && (
+                  <FundamentalsTab
+                    bundle={fundamentalsBundle}
+                    syncing={syncingFundamentals}
+                    onSync={handleSyncFundamentals}
                     lang={lang}
                   />
                 )}

@@ -92,13 +92,14 @@ export const TRANSLATIONS = {
     risk_critical: 'CRIT',
 
     // Tabs
-    tabQuant: 'Quant Memo & History',
-    tabHlp: 'LLP vs HL HLP',
-    tabOverview: 'Overview & Yield',
-    tabStress: 'LIT Price & PnL',
-    tabLiquidation: 'Liquidation & Margin',
-    tabHeatmaps: 'Sensitivity Heatmaps',
-    tabMonteCarlo: 'Monte Carlo Sim',
+    tabQuant: 'Quant Memo',
+    tabHlp: 'LLP vs HLP',
+    tabFundamentals: 'LIT vs HYPE',
+    tabOverview: 'Overview',
+    tabStress: 'Price & PnL',
+    tabLiquidation: 'Liquidation',
+    tabHeatmaps: 'Heatmaps',
+    tabMonteCarlo: 'Monte Carlo',
 
     // Overview Tab
     capAllocTitle: 'Total Capital Allocation',
@@ -293,12 +294,13 @@ export const TRANSLATIONS = {
     risk_critical: 'КРИТИЧ.',
 
     // Tabs
-    tabQuant: 'Квант-анализ и история',
-    tabHlp: 'LLP vs HL HLP',
-    tabOverview: 'Обзор и скидка',
-    tabStress: 'Цена LIT и PnL',
-    tabLiquidation: 'Ликвидация и маржа',
-    tabHeatmaps: 'Тепловые карты',
+    tabQuant: 'Квант-мемо',
+    tabHlp: 'LLP vs HLP',
+    tabFundamentals: 'LIT vs HYPE',
+    tabOverview: 'Обзор',
+    tabStress: 'Цена и PnL',
+    tabLiquidation: 'Ликвидация',
+    tabHeatmaps: 'Хитмапы',
     tabMonteCarlo: 'Монте-Карло',
 
     // Overview Tab

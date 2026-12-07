@@ -4,3 +4,4 @@ export * from './calculator';
 export * from './simulations';
 export * from './backtest';
 export * from './hlpCompare';
+export * from './fundamentals';

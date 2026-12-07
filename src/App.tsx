@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Check, Download, RefreshCw, Share2 } from 'lucide-react';
 import {
   DEFAULT_LIGHTER_SNAPSHOT,
@@ -85,28 +85,45 @@ export function App() {
 
   const handleSyncLive = async () => {
     setSyncing(true);
+    setSyncingFundamentals(true);
     setSyncNotice(null);
     try {
-      const { snapshot: fresh, warnings } = await fetchLiveLighterSnapshot();
-      setSnapshot(fresh);
-      setActivePreset(null);
-      setParams((prev) => ({
-        ...prev,
-        llpAprPct: Number(fresh.llpAprPct.toFixed(2)),
-        litPrice: Number(fresh.litPrice.toFixed(4)),
-        fundingAprPct: Number(fresh.litFundingAprPct.toFixed(2)),
-        imrPct: fresh.litImrPct,
-        mmrPct: fresh.litMmrPct,
-        cmrPct: fresh.litCmrPct,
-        tradingFeePct: fresh.litTakerFeePct,
-      }));
-      if (warnings.length > 0) {
-        setSyncNotice(warnings[0]);
+      const [lighterRes, fundRes] = await Promise.allSettled([
+        fetchLiveLighterSnapshot(),
+        fetchLiveFundamentalsBundle(),
+      ]);
+
+      const noticeList: string[] = [];
+      if (lighterRes.status === 'fulfilled') {
+        const { snapshot: fresh, warnings } = lighterRes.value;
+        setSnapshot(fresh);
+        setActivePreset(null);
+        setParams((prev) => ({
+          ...prev,
+          llpAprPct: Number(fresh.llpAprPct.toFixed(2)),
+          litPrice: Number(fresh.litPrice.toFixed(4)),
+          fundingAprPct: Number(fresh.litFundingAprPct.toFixed(2)),
+          imrPct: fresh.litImrPct,
+          mmrPct: fresh.litMmrPct,
+          cmrPct: fresh.litCmrPct,
+          tradingFeePct: fresh.litTakerFeePct,
+        }));
+        if (warnings.length > 0) noticeList.push(warnings[0]);
+      } else {
+        noticeList.push('Lighter API unreachable from browser; using verified snapshot.');
       }
-    } catch {
-      setSyncNotice('Lighter API unreachable from browser; using verified snapshot.');
+
+      if (fundRes.status === 'fulfilled') {
+        setFundamentalsBundle(fundRes.value.bundle);
+        if (fundRes.value.warning) noticeList.push(fundRes.value.warning);
+      }
+
+      if (noticeList.length > 0) {
+        setSyncNotice(noticeList.join(' · '));
+      }
     } finally {
       setSyncing(false);
+      setSyncingFundamentals(false);
     }
   };
 
@@ -128,11 +145,56 @@ export function App() {
     try {
       const { bundle, warning } = await fetchLiveFundamentalsBundle();
       setFundamentalsBundle(bundle);
+      if (bundle.liveTick?.litPrice || bundle.liveTick?.litFundingAprPct !== undefined) {
+        setSnapshot((prev) => ({
+          ...prev,
+          source: 'live',
+          fetchedAtIso: bundle.fetchedAtIso,
+          litPrice: bundle.liveTick?.litPrice ?? prev.litPrice,
+          litFundingAprPct: bundle.liveTick?.litFundingAprPct ?? prev.litFundingAprPct,
+        }));
+      }
       if (warning) setSyncNotice(warning);
     } finally {
       setSyncingFundamentals(false);
     }
   };
+
+  // Auto-sync live market feeds silently on initial load so prices/TVL/funding are always fresh
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [lighterRes, fundRes] = await Promise.allSettled([
+          fetchLiveLighterSnapshot(),
+          fetchLiveFundamentalsBundle(),
+        ]);
+        if (!active) return;
+        if (lighterRes.status === 'fulfilled' && lighterRes.value.snapshot.source === 'live') {
+          const fresh = lighterRes.value.snapshot;
+          setSnapshot(fresh);
+          setParams((prev) => ({
+            ...prev,
+            llpAprPct: Number(fresh.llpAprPct.toFixed(2)),
+            litPrice: Number(fresh.litPrice.toFixed(4)),
+            fundingAprPct: Number(fresh.litFundingAprPct.toFixed(2)),
+            imrPct: fresh.litImrPct,
+            mmrPct: fresh.litMmrPct,
+            cmrPct: fresh.litCmrPct,
+            tradingFeePct: fresh.litTakerFeePct,
+          }));
+        }
+        if (fundRes.status === 'fulfilled' && fundRes.value.bundle.source === 'live') {
+          setFundamentalsBundle(fundRes.value.bundle);
+        }
+      } catch {
+        // Silent fallback to verified snapshot on mount
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleShareUrl = async () => {
     const query = encodeParamsToSearch(params);

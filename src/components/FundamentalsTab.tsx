@@ -708,10 +708,12 @@ export const FundamentalsTab: React.FC<FundamentalsTabProps> = ({
         valuationBasis,
         valuationHaircutPct: haircutPct,
         targetTakeRateBps: targetTakeRateBps ?? undefined,
+        liveTick: bundle.liveTick,
       }),
     [
       bundle.lighter,
       bundle.hyperliquid,
+      bundle.liveTick,
       timeframe,
       valuationBasis,
       haircutPct,
@@ -1116,7 +1118,9 @@ export const FundamentalsTab: React.FC<FundamentalsTabProps> = ({
                   bundle.source === 'live' ? 'bg-[#34D399]' : 'bg-[#3B82F6]'
                 }`}
               />
-              {bundle.source === 'live' ? 'DefiLlama Live' : `Verified · ${L.latestDate}`}
+              {bundle.source === 'live'
+                ? `Live · ${new Date(bundle.fetchedAtIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                : `Verified · ${L.latestDate}`}
             </span>
           </div>
           <p className="mt-1 text-xs text-[#8E8E98]">
@@ -1524,7 +1528,9 @@ export const FundamentalsTab: React.FC<FundamentalsTabProps> = ({
       <PairBetaCalculator
         lighterHistory={bundle.lighter}
         hyperliquidHistory={bundle.hyperliquid}
-        defaultLitFundingAprPct={defaultLitFundingAprPct}
+        liveTick={bundle.liveTick}
+        defaultLitFundingAprPct={bundle.liveTick?.litFundingAprPct ?? defaultLitFundingAprPct}
+        defaultHypeFundingAprPct={bundle.liveTick?.hypeFundingAprPct ?? 10.95}
         lang={lang}
       />
 

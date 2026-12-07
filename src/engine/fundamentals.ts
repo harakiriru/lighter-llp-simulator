@@ -375,7 +375,8 @@ export function computeMultipleSpreadStats(
 export function analyzeProtocolFundamentals(
   history: FundamentalDayBar[],
   meta: ProtocolTokenMetadata,
-  timeframe: FundamentalsTimeframe
+  timeframe: FundamentalsTimeframe,
+  liveOverride?: { date?: string; price?: number; tvlUsd?: number }
 ): ProtocolFundamentalSnapshot {
   const full: Array<
     Omit<EnrichedFundamentalPoint, 'priceIdx' | 'tvlIdx' | 'fees7dIdx' | 'rev7dIdx' | 'buybacks7dIdx' | 'vol7dIdx'>
@@ -449,6 +450,44 @@ export function analyzeProtocolFundamentals(
       takeRateBps: v30 > 0 ? Number(((f30 / v30) * 10_000).toFixed(2)) : 0,
       turnoverAnnualized: bar.tvlUsd > 0 ? Number(((v30 * annFactor) / bar.tvlUsd).toFixed(1)) : 0,
     });
+  }
+
+  // Apply live intraday price & TVL tick without diluting completed 30-day fee/revenue sums!
+  if (full.length > 0 && liveOverride && (liveOverride.price || liveOverride.tvlUsd)) {
+    const prev = full[full.length - 1];
+    const livePx =
+      liveOverride.price && Number.isFinite(liveOverride.price) && liveOverride.price > 0
+        ? liveOverride.price
+        : prev.price;
+    const liveTvl =
+      liveOverride.tvlUsd && Number.isFinite(liveOverride.tvlUsd) && liveOverride.tvlUsd > 0
+        ? liveOverride.tvlUsd
+        : prev.tvlUsd;
+    const liveMcap = livePx * meta.circulatingSupply;
+    const liveFdv = livePx * meta.totalSupply;
+    const livePoint = {
+      ...prev,
+      date: liveOverride.date && liveOverride.date > prev.date ? liveOverride.date : prev.date,
+      price: livePx,
+      mcapUsd: liveMcap,
+      fdvUsd: liveFdv,
+      tvlUsd: liveTvl,
+      pfMcap: safeDiv(liveMcap, prev.fees30dAnnUsd),
+      pfFdv: safeDiv(liveFdv, prev.fees30dAnnUsd, 500),
+      psMcap: safeDiv(liveMcap, prev.rev30dAnnUsd),
+      psFdv: safeDiv(liveFdv, prev.rev30dAnnUsd, 500),
+      mcapToTvl: safeDiv(liveMcap, liveTvl, 50),
+      fdvToTvl: safeDiv(liveFdv, liveTvl, 100),
+      buybackYieldMcapPct:
+        liveMcap > 0 ? Number(((prev.buybacks30dAnnUsd / liveMcap) * 100).toFixed(2)) : 0,
+      buybackYieldFdvPct:
+        liveFdv > 0 ? Number(((prev.buybacks30dAnnUsd / liveFdv) * 100).toFixed(2)) : 0,
+    };
+    if (liveOverride.date && liveOverride.date > prev.date) {
+      full.push(livePoint);
+    } else {
+      full[full.length - 1] = livePoint;
+    }
   }
 
   const sliceDays =
@@ -587,6 +626,13 @@ export function buildFundamentalsComparison(
     valuationHaircutPct?: number;
     valuationBasis?: ValuationBasis;
     targetTakeRateBps?: number;
+    liveTick?: {
+      date?: string;
+      litPrice?: number;
+      hypePrice?: number;
+      litTvlUsd?: number;
+      hypeTvlUsd?: number;
+    };
   }
 ): FundamentalsComparisonReport {
   const timeframe = options?.timeframe ?? 'all';
@@ -594,11 +640,29 @@ export function buildFundamentalsComparison(
   const haircutPct = Math.min(80, Math.max(0, options?.valuationHaircutPct ?? 0));
   const multFactor = 1 - haircutPct / 100;
 
-  const lighter = analyzeProtocolFundamentals(lighterHistory, LIGHTER_TOKEN_META, timeframe);
+  const lighter = analyzeProtocolFundamentals(
+    lighterHistory,
+    LIGHTER_TOKEN_META,
+    timeframe,
+    options?.liveTick
+      ? {
+          date: options.liveTick.date,
+          price: options.liveTick.litPrice,
+          tvlUsd: options.liveTick.litTvlUsd,
+        }
+      : undefined
+  );
   const hyperliquid = analyzeProtocolFundamentals(
     hyperliquidHistory,
     HYPERLIQUID_TOKEN_META,
-    timeframe
+    timeframe,
+    options?.liveTick
+      ? {
+          date: options.liveTick.date,
+          price: options.liveTick.hypePrice,
+          tvlUsd: options.liveTick.hypeTvlUsd,
+        }
+      : undefined
   );
 
   const relative = {
@@ -986,7 +1050,8 @@ function simulatePairMetricsForRatio(
 export function buildPairBetaAnalysis(
   lighterHistory: FundamentalDayBar[] = LIGHTER_FUNDAMENTALS_HISTORY,
   hyperliquidHistory: FundamentalDayBar[] = HYPERLIQUID_FUNDAMENTALS_HISTORY,
-  partialConfig?: Partial<PairBetaConfig>
+  partialConfig?: Partial<PairBetaConfig>,
+  liveTick?: { date?: string; litPrice?: number; hypePrice?: number }
 ): PairBetaAnalysis {
   const config: PairBetaConfig = {
     ...DEFAULT_PAIR_BETA_CONFIG,
@@ -1005,6 +1070,23 @@ export function buildPairBetaAnalysis(
       hype: hypeByDate.get(l.date)!.price,
       ratio: l.price / Math.max(1e-6, hypeByDate.get(l.date)!.price),
     }));
+
+  if (aligned.length > 0 && liveTick && (liveTick.litPrice || liveTick.hypePrice)) {
+    const prev = aligned[aligned.length - 1];
+    const lit = liveTick.litPrice && liveTick.litPrice > 0 ? liveTick.litPrice : prev.lit;
+    const hype = liveTick.hypePrice && liveTick.hypePrice > 0 ? liveTick.hypePrice : prev.hype;
+    const liveRow = {
+      date: liveTick.date && liveTick.date > prev.date ? liveTick.date : prev.date,
+      lit,
+      hype,
+      ratio: lit / Math.max(1e-6, hype),
+    };
+    if (liveTick.date && liveTick.date > prev.date) {
+      aligned.push(liveRow);
+    } else {
+      aligned[aligned.length - 1] = liveRow;
+    }
+  }
 
   const fullRets: Array<{ date: string; rLit: number; rHype: number; ratio: number }> = [];
   for (let i = 1; i < aligned.length; i++) {

@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import NumberFlow from '@number-flow/react';
 import type { EChartsCoreOption } from 'echarts/core';
 import type { FundamentalDayBar } from '../data/fundamentalsHistory';
+import type { FundamentalsLiveTick } from '../services/fundamentalsApi';
 import type { Lang } from '../i18n/translations';
 import {
   buildPairBetaAnalysis,
@@ -15,7 +16,9 @@ import { BASE_TOOLTIP, CHART_THEME, EChart } from './charts/EChart';
 interface PairBetaCalculatorProps {
   lighterHistory: FundamentalDayBar[];
   hyperliquidHistory: FundamentalDayBar[];
+  liveTick?: FundamentalsLiveTick;
   defaultLitFundingAprPct: number;
+  defaultHypeFundingAprPct?: number;
   lang: Lang;
 }
 
@@ -24,7 +27,9 @@ type BetaChartView = 'rolling' | 'backtest';
 export const PairBetaCalculator: React.FC<PairBetaCalculatorProps> = ({
   lighterHistory,
   hyperliquidHistory,
+  liveTick,
   defaultLitFundingAprPct,
+  defaultHypeFundingAprPct = 10.95,
   lang,
 }) => {
   const isRu = lang === 'ru';
@@ -33,26 +38,42 @@ export const PairBetaCalculator: React.FC<PairBetaCalculatorProps> = ({
   const [customHedgeRatio, setCustomHedgeRatio] = useState<number>(1.2);
   const [totalMarginUsd, setTotalMarginUsd] = useState<number>(10_000);
   const [grossLeverage, setGrossLeverage] = useState<number>(2.0);
+  const userEditedFundingRef = useRef(false);
   const [litFundingAprPct, setLitFundingAprPct] = useState<number>(
     Number(defaultLitFundingAprPct.toFixed(2))
   );
-  const [hypeFundingAprPct, setHypeFundingAprPct] = useState<number>(10.95);
+  const [hypeFundingAprPct, setHypeFundingAprPct] = useState<number>(
+    Number(defaultHypeFundingAprPct.toFixed(2))
+  );
   const [chartView, setChartView] = useState<BetaChartView>('rolling');
+
+  useEffect(() => {
+    if (!userEditedFundingRef.current) {
+      setLitFundingAprPct(Number(defaultLitFundingAprPct.toFixed(2)));
+      setHypeFundingAprPct(Number(defaultHypeFundingAprPct.toFixed(2)));
+    }
+  }, [defaultLitFundingAprPct, defaultHypeFundingAprPct]);
 
   const analysis = useMemo(
     () =>
-      buildPairBetaAnalysis(lighterHistory, hyperliquidHistory, {
-        lookback,
-        sizingMode,
-        customHedgeRatio,
-        totalMarginUsd,
-        grossLeverage,
-        litFundingAprPct,
-        hypeFundingAprPct,
-      }),
+      buildPairBetaAnalysis(
+        lighterHistory,
+        hyperliquidHistory,
+        {
+          lookback,
+          sizingMode,
+          customHedgeRatio,
+          totalMarginUsd,
+          grossLeverage,
+          litFundingAprPct,
+          hypeFundingAprPct,
+        },
+        liveTick
+      ),
     [
       lighterHistory,
       hyperliquidHistory,
+      liveTick,
       lookback,
       sizingMode,
       customHedgeRatio,
@@ -570,16 +591,30 @@ export const PairBetaCalculator: React.FC<PairBetaCalculatorProps> = ({
               <span className="text-[#A1A1AA]">
                 {isRu ? 'Ставки фандинга (%/год) · Кэрри пары' : 'Perp Funding Rates (%/yr) · Carry'}
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setLitFundingAprPct(0);
-                  setHypeFundingAprPct(0);
-                }}
-                className="text-[10px] text-[#71717A] underline-offset-2 hover:text-[#FAFAFA] hover:underline"
-              >
-                {isRu ? 'Обнулить (0%)' : 'Zero out (0%)'}
-              </button>
+              <div className="flex items-center gap-2.5 text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    userEditedFundingRef.current = false;
+                    setLitFundingAprPct(Number(defaultLitFundingAprPct.toFixed(2)));
+                    setHypeFundingAprPct(Number(defaultHypeFundingAprPct.toFixed(2)));
+                  }}
+                  className="text-[#93C5FD] underline-offset-2 hover:underline"
+                >
+                  Live
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    userEditedFundingRef.current = true;
+                    setLitFundingAprPct(0);
+                    setHypeFundingAprPct(0);
+                  }}
+                  className="text-[#71717A] underline-offset-2 hover:text-[#FAFAFA] hover:underline"
+                >
+                  {isRu ? 'Обнулить (0%)' : 'Zero out (0%)'}
+                </button>
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               <div className="space-y-1">
@@ -590,7 +625,10 @@ export const PairBetaCalculator: React.FC<PairBetaCalculatorProps> = ({
                   type="number"
                   step={1}
                   value={litFundingAprPct}
-                  onChange={(e) => setLitFundingAprPct(Number(e.target.value) || 0)}
+                  onChange={(e) => {
+                    userEditedFundingRef.current = true;
+                    setLitFundingAprPct(Number(e.target.value) || 0);
+                  }}
                   className="w-full rounded-lg border border-white/[0.09] bg-[#111113] px-2.5 py-1 font-mono-num text-xs text-[#FAFAFA] outline-none focus:border-[#3B82F6]"
                 />
               </div>
@@ -602,7 +640,10 @@ export const PairBetaCalculator: React.FC<PairBetaCalculatorProps> = ({
                   type="number"
                   step={1}
                   value={hypeFundingAprPct}
-                  onChange={(e) => setHypeFundingAprPct(Number(e.target.value) || 0)}
+                  onChange={(e) => {
+                    userEditedFundingRef.current = true;
+                    setHypeFundingAprPct(Number(e.target.value) || 0);
+                  }}
                   className="w-full rounded-lg border border-white/[0.09] bg-[#111113] px-2.5 py-1 font-mono-num text-xs text-[#FAFAFA] outline-none focus:border-[#3B82F6]"
                 />
               </div>

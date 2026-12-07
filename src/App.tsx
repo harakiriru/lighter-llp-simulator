@@ -171,7 +171,7 @@ export function App() {
       <div className="min-h-screen bg-[#0A0A0B] text-[#FAFAFA]">
         {/* Minimal Morpho / Chaos Labs Top Bar */}
         <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#0A0A0B]/90 backdrop-blur-md">
-          <div className="mx-auto flex h-14 max-w-[1380px] items-center justify-between gap-4 px-5">
+          <div className="mx-auto flex h-14 max-w-[1920px] items-center justify-between gap-4 px-5 xl:px-8">
             <div className="flex items-center gap-3">
               {/* Crisp Geometric Mark */}
               <svg
@@ -275,7 +275,7 @@ export function App() {
 
         {/* Quiet Single-Line Protocol Context Strip */}
         <div className="border-b border-white/[0.05] bg-[#0D0D0F]">
-          <div className="mx-auto flex max-w-[1380px] flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2 text-[11px] font-mono-num text-[#71717A]">
+          <div className="mx-auto flex max-w-[1920px] flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2 text-[11px] font-mono-num text-[#71717A] xl:px-8">
             <span>
               LLP <strong className="font-medium text-[#E4E4E7]">{fmtPct(snapshot.llpAprPct)}</strong>
             </span>
@@ -312,7 +312,7 @@ export function App() {
         </div>
 
         {/* Main Editorial Workspace */}
-        <main className="mx-auto max-w-[1380px] space-y-7 px-5 py-7">
+        <main className="mx-auto max-w-[1920px] space-y-6 px-5 py-6 xl:px-8">
           {syncNotice && (
             <div className="rounded-lg border border-[#FBBF24]/25 bg-[#FBBF24]/[0.06] px-3.5 py-2 text-xs text-[#FCD34D]">
               {syncNotice}
@@ -355,9 +355,9 @@ export function App() {
           {/* Unified Hero Metric Ribbon */}
           <KpiStrip result={result} lang={lang} />
 
-          {/* Asymmetric 2-Column Research Layout */}
-          <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-start">
-            <div className="lg:sticky lg:top-20 lg:col-span-4 xl:col-span-3">
+          {/* Asymmetric 2-Column Research Layout (fixed 336px sidebar + fluid full-width charts) */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start xl:grid-cols-[336px_minmax(0,1fr)]">
+            <div className="lg:sticky lg:top-20">
               <SidebarControls
                 params={params}
                 result={result}
@@ -367,7 +367,7 @@ export function App() {
               />
             </div>
 
-            <div className="space-y-6 lg:col-span-8 xl:col-span-9">
+            <div className="min-w-0 space-y-6">
               {/* Clean Morpho / Linear Underline Tab Bar */}
               <nav className="flex items-center gap-6 overflow-x-auto border-b border-white/[0.08]">
                 {tabs.map((tab) => {

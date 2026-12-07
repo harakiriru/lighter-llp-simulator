@@ -68,9 +68,10 @@ interface EChartProps {
   option: EChartsCoreOption;
   height?: number;
   className?: string;
+  group?: string;
 }
 
-export const EChart: React.FC<EChartProps> = ({ option, height = 300, className }) => {
+export const EChart: React.FC<EChartProps> = ({ option, height = 300, className, group }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const instanceRef = useRef<echarts.ECharts | null>(null);
 
@@ -84,6 +85,11 @@ export const EChart: React.FC<EChartProps> = ({ option, height = 300, className 
     });
     instanceRef.current = chart;
 
+    if (group) {
+      chart.group = group;
+      echarts.connect(group);
+    }
+
     const observer = new ResizeObserver(() => {
       chart.resize();
     });
@@ -94,7 +100,7 @@ export const EChart: React.FC<EChartProps> = ({ option, height = 300, className 
       chart.dispose();
       instanceRef.current = null;
     };
-  }, []);
+  }, [group]);
 
   useEffect(() => {
     const chart = instanceRef.current;

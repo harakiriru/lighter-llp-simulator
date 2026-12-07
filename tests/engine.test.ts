@@ -354,5 +354,39 @@ describe('Lighter LLP Quant Engine — Core Formulas', () => {
       f.impliedFairValue.byPsPrice * 0.6,
       3
     );
+
+    // 2-factor take-rate lever scales simulated fees/revenue & P/S target proportionally while keeping TVL target invariant
+    const higherTakeRate = buildFundamentalsComparison(undefined, undefined, {
+      timeframe: 'all',
+      valuationHaircutPct: 35,
+      targetTakeRateBps: 2.4,
+    });
+    const baseAt35 = buildFundamentalsComparison(undefined, undefined, {
+      timeframe: 'all',
+      valuationHaircutPct: 35,
+    });
+    expect(higherTakeRate.impliedFairValue.takeRateMultiplier).toBeCloseTo(
+      2.4 / baseAt35.lighter.takeRateOfficialBps,
+      3
+    );
+    expect(higherTakeRate.impliedFairValue.byPsPrice).toBeCloseTo(
+      baseAt35.impliedFairValue.byPsPrice * higherTakeRate.impliedFairValue.takeRateMultiplier,
+      3
+    );
+    expect(higherTakeRate.impliedFairValue.byTvlPrice).toBeCloseTo(
+      baseAt35.impliedFairValue.byTvlPrice,
+      4
+    );
+
+    // FDV valuation basis computes full-dilution multiples (~4x MCap multiples at ~25% float)
+    const fdvView = buildFundamentalsComparison(undefined, undefined, {
+      timeframe: '90d',
+      valuationBasis: 'fdv',
+      valuationHaircutPct: 35,
+    });
+    expect(fdvView.valuationBasis).toBe('fdv');
+    expect(fdvView.lighter.pfFdv).toBeGreaterThan(fdvView.lighter.pfMcap * 3.5);
+    expect(fdvView.lighter.p98Caps.feesUsd).toBeGreaterThan(0);
+    expect(['compression', 'aligned', 'expansion']).toContain(fdvView.lighter.overallRegime.regime);
   });
 });

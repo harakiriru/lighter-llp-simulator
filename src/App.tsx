@@ -311,6 +311,42 @@ export function App() {
           </div>
         </div>
 
+        {/* Workspace Navigation Rail (fixed full-width, zero layout jump across LLP & Macro modes) */}
+        <div className="border-b border-white/[0.07] bg-[#0A0A0B]">
+          <nav className="mx-auto flex max-w-[1920px] items-center gap-6 overflow-x-auto px-5 xl:px-8">
+            {tabs.map((tab) => {
+              const active = activeTab === tab.id;
+              const isMacro = tab.id === 'fundamentals';
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative inline-flex items-center gap-1.5 whitespace-nowrap py-3 text-xs font-medium outline-none transition-colors focus-visible:text-[#FAFAFA] ${
+                    active ? 'text-[#FAFAFA]' : 'text-[#71717A] hover:text-[#D4D4D8]'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {isMacro && (
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[9px] font-mono-num uppercase tracking-wider ${
+                        active
+                          ? 'bg-[#3B82F6]/20 text-[#93C5FD]'
+                          : 'bg-white/[0.05] text-[#71717A]'
+                      }`}
+                    >
+                      {lang === 'ru' ? 'Макро' : 'Macro'}
+                    </span>
+                  )}
+                  {active && (
+                    <span className="absolute right-0 bottom-0 left-0 h-[1.5px] bg-[#FAFAFA]" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
         {/* Main Editorial Workspace */}
         <main className="mx-auto max-w-[1920px] space-y-6 px-5 py-6 xl:px-8">
           {syncNotice && (
@@ -319,107 +355,86 @@ export function App() {
             </div>
           )}
 
-          {/* Editorial Title + Quiet Scenario Presets */}
-          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-            <div>
-              <h1 className="text-xl font-semibold tracking-tight text-[#FAFAFA]">
-                {lang === 'ru'
-                  ? 'Модель доходности LLP и хеджирования LIT'
-                  : 'LLP Yield, Capital Efficiency & LIT Hedge Model'}
-              </h1>
-              <p className="mt-1 text-xs text-[#8E8E98]">{t.appSubtitle}</p>
-            </div>
+          {activeTab === 'fundamentals' ? (
+            /* Full-Canvas Macro Research Mode (100% width, zero unrelated LLP sidebar/KPI chrome) */
+            <FundamentalsTab
+              bundle={fundamentalsBundle}
+              syncing={syncingFundamentals}
+              onSync={handleSyncFundamentals}
+              lang={lang}
+            />
+          ) : (
+            <>
+              {/* Editorial Title + Quiet Scenario Presets */}
+              <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+                <div>
+                  <h1 className="text-xl font-semibold tracking-tight text-[#FAFAFA]">
+                    {lang === 'ru'
+                      ? 'Модель доходности LLP и хеджирования LIT'
+                      : 'LLP Yield, Capital Efficiency & LIT Hedge Model'}
+                  </h1>
+                  <p className="mt-1 text-xs text-[#8E8E98]">{t.appSubtitle}</p>
+                </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {SCENARIO_PRESETS.map((preset) => {
-                const isActive = activePreset === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => applyPreset(preset.id, preset.patch)}
-                    title={lang === 'ru' ? preset.descRu : preset.descEn}
-                    className={`rounded-lg border px-3 py-1.5 text-xs transition-colors ${
-                      isActive
-                        ? 'border-white/[0.22] bg-white/[0.08] font-medium text-[#FAFAFA]'
-                        : 'border-white/[0.07] bg-transparent text-[#8E8E98] hover:border-white/[0.15] hover:text-[#FAFAFA]'
-                    }`}
-                  >
-                    {lang === 'ru' ? preset.labelRu : preset.labelEn}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Unified Hero Metric Ribbon */}
-          <KpiStrip result={result} lang={lang} />
-
-          {/* Asymmetric 2-Column Research Layout (fixed 336px sidebar + fluid full-width charts) */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start xl:grid-cols-[336px_minmax(0,1fr)]">
-            <div className="lg:sticky lg:top-20">
-              <SidebarControls
-                params={params}
-                result={result}
-                snapshot={snapshot}
-                lang={lang}
-                onChange={updateParams}
-              />
-            </div>
-
-            <div className="min-w-0 space-y-6">
-              {/* Clean Morpho / Linear Underline Tab Bar */}
-              <nav className="flex items-center gap-6 overflow-x-auto border-b border-white/[0.08]">
-                {tabs.map((tab) => {
-                  const active = activeTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`relative whitespace-nowrap pb-3 text-xs font-medium outline-none transition-colors focus-visible:text-[#FAFAFA] ${
-                        active ? 'text-[#FAFAFA]' : 'text-[#71717A] hover:text-[#D4D4D8]'
-                      }`}
-                    >
-                      {tab.label}
-                      {active && (
-                        <span className="absolute right-0 bottom-0 left-0 h-[1.5px] bg-[#FAFAFA]" />
-                      )}
-                    </button>
-                  );
-                })}
-              </nav>
-
-              {/* Active Research View */}
-              <div>
-                {activeTab === 'quant' && (
-                  <QuantMemoTab result={result} lang={lang} onApplyParams={updateParams} />
-                )}
-                {activeTab === 'hlp' && (
-                  <HlpCompareTab
-                    result={result}
-                    hlpSnapshot={hlpSnapshot}
-                    syncingHlp={syncingHlp}
-                    onSyncHlp={handleSyncHlp}
-                    lang={lang}
-                  />
-                )}
-                {activeTab === 'fundamentals' && (
-                  <FundamentalsTab
-                    bundle={fundamentalsBundle}
-                    syncing={syncingFundamentals}
-                    onSync={handleSyncFundamentals}
-                    lang={lang}
-                  />
-                )}
-                {activeTab === 'overview' && <OverviewTab result={result} lang={lang} />}
-                {activeTab === 'stress' && <StressTab result={result} lang={lang} />}
-                {activeTab === 'liquidation' && <LiquidationTab result={result} lang={lang} />}
-                {activeTab === 'heatmaps' && <HeatmapsTab result={result} lang={lang} />}
-                {activeTab === 'montecarlo' && <MonteCarloTab result={result} lang={lang} />}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {SCENARIO_PRESETS.map((preset) => {
+                    const isActive = activePreset === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => applyPreset(preset.id, preset.patch)}
+                        title={lang === 'ru' ? preset.descRu : preset.descEn}
+                        className={`rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+                          isActive
+                            ? 'border-white/[0.22] bg-white/[0.08] font-medium text-[#FAFAFA]'
+                            : 'border-white/[0.07] bg-transparent text-[#8E8E98] hover:border-white/[0.15] hover:text-[#FAFAFA]'
+                        }`}
+                      >
+                        {lang === 'ru' ? preset.labelRu : preset.labelEn}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          </div>
+
+              {/* Unified Hero Metric Ribbon */}
+              <KpiStrip result={result} lang={lang} />
+
+              {/* Asymmetric 2-Column Research Layout (fixed 336px sidebar + fluid full-width charts) */}
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start xl:grid-cols-[336px_minmax(0,1fr)]">
+                <div className="lg:sticky lg:top-20">
+                  <SidebarControls
+                    params={params}
+                    result={result}
+                    snapshot={snapshot}
+                    lang={lang}
+                    onChange={updateParams}
+                  />
+                </div>
+
+                <div className="min-w-0 space-y-6">
+                  {activeTab === 'quant' && (
+                    <QuantMemoTab result={result} lang={lang} onApplyParams={updateParams} />
+                  )}
+                  {activeTab === 'hlp' && (
+                    <HlpCompareTab
+                      result={result}
+                      hlpSnapshot={hlpSnapshot}
+                      syncingHlp={syncingHlp}
+                      onSyncHlp={handleSyncHlp}
+                      lang={lang}
+                    />
+                  )}
+                  {activeTab === 'overview' && <OverviewTab result={result} lang={lang} />}
+                  {activeTab === 'stress' && <StressTab result={result} lang={lang} />}
+                  {activeTab === 'liquidation' && <LiquidationTab result={result} lang={lang} />}
+                  {activeTab === 'heatmaps' && <HeatmapsTab result={result} lang={lang} />}
+                  {activeTab === 'montecarlo' && <MonteCarloTab result={result} lang={lang} />}
+                </div>
+              </div>
+            </>
+          )}
         </main>
 
         <footer className="mt-12 border-t border-white/[0.06] py-6 text-center text-[11px] text-[#52525B]">

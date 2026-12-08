@@ -14,6 +14,7 @@ import {
   buildPumpSurvivalFrontier,
   buildQuantRiskReport,
   calculateSimulation,
+  calculateUnhedgedPayback,
   computeMultipleSpreadStats,
   evaluateStressScenario,
   runHistoricalBacktest,
@@ -436,5 +437,44 @@ describe('Lighter LLP Quant Engine — Core Formulas', () => {
     expect(psStats!.litMean).toBeLessThan(psStats!.litMax);
     expect(psStats!.daysNearParity).toBeGreaterThan(20);
     expect(psStats!.longestDeepDiscountStreakDays).toBeGreaterThan(100);
+  });
+
+  it('computes exact unhedged LLP position split and payback timelines (Free-Roll & full deposit)', () => {
+    // At LIT = $2.00, 10 USDC/LIT, $12,000 total budget -> $10,000 LLP + $2,000 LIT (1,000 LIT)
+    // At 20% simple LLP APR: LLP earns $2,000/yr => Free-Roll (LIT -> $0) takes EXACTLY 365 days!
+    const pb = calculateUnhedgedPayback(
+      {
+        ...ZERO_FRICTION_BASE,
+        litPrice: 2.0,
+        llpAprPct: 20.0,
+        litStakingAprPct: 0,
+        compoundLlp: false,
+      },
+      { totalBudgetUsd: 12_000, selectedDropPct: 50 }
+    );
+
+    expect(pb.llpDepositUsd).toBeCloseTo(10_000, 4);
+    expect(pb.stakedLitUsd).toBeCloseTo(2_000, 4);
+    expect(pb.stakedLitQty).toBeCloseTo(1_000, 4);
+    expect(pb.freeRollDays).toBeCloseTo(365, 4);
+    // Recovering -50% LIT drop ($1,000) takes exactly 182.5 days
+    expect(pb.selectedDropScenario.paybackDays).toBeCloseTo(182.5, 4);
+    // Full $12,000 deposit payback at $2,000/yr takes exactly 6 years (2190 days)
+    expect(pb.fullDepositPaybackYears).toBeCloseTo(6.0, 4);
+    expect(pb.scenarios.length).toBe(5);
+    expect(pb.curve.length).toBeGreaterThan(10);
+
+    // Daily compounding strictly accelerates Free-Roll payback
+    const pbComp = calculateUnhedgedPayback(
+      {
+        ...ZERO_FRICTION_BASE,
+        litPrice: 2.0,
+        llpAprPct: 20.0,
+        litStakingAprPct: 6.0,
+        compoundLlp: true,
+      },
+      { totalBudgetUsd: 12_000, selectedDropPct: 99 }
+    );
+    expect(pbComp.freeRollDays!).toBeLessThan(pb.freeRollDays!);
   });
 });

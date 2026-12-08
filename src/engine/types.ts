@@ -267,3 +267,59 @@ export interface LighterLiveSnapshot {
   litMakerFeePct: number;
   recentDailyReturns: Array<{ date: string; returnPct: number; nav: number }>;
 }
+
+export interface UnhedgedPaybackScenario {
+  litDropPct: number; // e.g. 25, 50, 75, 90, 99, 100
+  endLitPrice: number;
+  litLossUsd: number;
+  stakeDailyUsdAtDrop: number;
+  paybackDays: number | null;
+  paybackMonths: number | null;
+  paybackDateIso: string | null;
+  profit1YrAfterDropUsd: number;
+  roi1YrAfterDropPct: number;
+}
+
+export interface UnhedgedPaybackPoint {
+  day: number;
+  cumulativeYieldUsd: number;
+  selectedLossUsd: number;
+  fullLitCostUsd: number;
+  netPnlAtDropUsd: number;
+}
+
+export interface UnhedgedPaybackResult {
+  totalBudgetUsd: number;
+  llpDepositUsd: number;
+  stakedLitUsd: number;
+  stakedLitQty: number;
+  llpSharePct: number;
+  litSharePct: number;
+  litPrice: number;
+  llpAprPct: number;
+  litStakingAprPct: number;
+  compoundLlp: boolean;
+
+  // Cashflow (at flat LIT price & LLP-only USDC cashflow)
+  llpDailyUsd: number;
+  llpMonthlyUsd: number;
+  llpAnnualUsd: number;
+  stakeAnnualFlatUsd: number;
+  totalDailyFlatUsd: number;
+  totalMonthlyFlatUsd: number;
+  totalAnnualFlatUsd: number;
+  effectiveUnhedgedAprPct: number;
+
+  // 3 Key Payback Horizons
+  selectedDropPct: number;
+  selectedDropScenario: UnhedgedPaybackScenario;
+  freeRollDays: number | null; // LLP USDC alone pays back 100% of money spent on LIT (LIT -> $0)
+  freeRollMonths: number | null;
+  freeRollDateIso: string | null;
+  fullDepositPaybackDays: number | null; // 100% ROI (profit == entire invested budget at flat LIT)
+  fullDepositPaybackYears: number | null;
+
+  // Standard 5-Row Drawdown Payback Table + Curve
+  scenarios: UnhedgedPaybackScenario[];
+  curve: UnhedgedPaybackPoint[];
+}

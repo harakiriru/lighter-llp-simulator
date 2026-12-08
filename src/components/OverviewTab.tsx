@@ -2,20 +2,22 @@ import React, { useMemo } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { EChartsCoreOption } from 'echarts/core';
 import { buildComparisonMatrix } from '../engine';
-import type { SimulationResult, StrategyComparisonRow } from '../engine';
+import type { SimulationParams, SimulationResult, StrategyComparisonRow } from '../engine';
 import type { Lang } from '../i18n/translations';
 import { TRANSLATIONS } from '../i18n/translations';
 import { fmtNum, fmtPct, fmtPrice, fmtSignedUsd, fmtUsd } from '../utils/format';
 import { BASE_TOOLTIP, CHART_THEME, EChart } from './charts/EChart';
 import { DataTable } from './ui/DataTable';
 import { StatusPill, Surface } from './ui/primitives';
+import { UnhedgedPaybackCard } from './UnhedgedPaybackCard';
 
 interface OverviewTabProps {
   result: SimulationResult;
   lang: Lang;
+  onApplyParams?: (patch: Partial<SimulationParams>) => void;
 }
 
-export const OverviewTab: React.FC<OverviewTabProps> = ({ result, lang }) => {
+export const OverviewTab: React.FC<OverviewTabProps> = ({ result, lang, onApplyParams }) => {
   const t = TRANSLATIONS[lang];
   const { capital: c, yields: y, params: p } = result;
 
@@ -287,6 +289,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ result, lang }) => {
 
   return (
     <div className="space-y-6">
+      {/* 0. Unhedged LLP Position Sizing & Payback Calculator */}
+      <UnhedgedPaybackCard result={result} lang={lang} onApplyParams={onApplyParams} />
+
       {/* 1. Capital Allocation Strip */}
       <Surface>
         <div className="mb-3.5 flex items-baseline justify-between gap-2">

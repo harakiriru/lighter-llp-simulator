@@ -489,7 +489,9 @@ export function App() {
                       lang={lang}
                     />
                   )}
-                  {activeTab === 'overview' && <OverviewTab result={result} lang={lang} />}
+                  {activeTab === 'overview' && (
+                    <OverviewTab result={result} lang={lang} onApplyParams={updateParams} />
+                  )}
                   {activeTab === 'stress' && <StressTab result={result} lang={lang} />}
                   {activeTab === 'liquidation' && <LiquidationTab result={result} lang={lang} />}
                   {activeTab === 'heatmaps' && <HeatmapsTab result={result} lang={lang} />}

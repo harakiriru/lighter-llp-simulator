@@ -239,22 +239,6 @@ export const UnhedgedPaybackCard: React.FC<UnhedgedPaybackCardProps> = ({
             />
             <span>{isRu ? 'Размытие TVL пула' : 'Pool TVL Dilution'}</span>
           </button>
-
-          {onApplyParams && p.hedgeEnabled && (
-            <button
-              type="button"
-              onClick={() =>
-                onApplyParams({
-                  sizingMode: 'total_capital',
-                  inputAmount: Math.round(pb.totalBudgetUsd),
-                  hedgeEnabled: false,
-                })
-              }
-              className="rounded-lg border border-white/[0.12] bg-[#141417] px-3 py-1.5 text-[11px] font-medium text-[#FAFAFA] transition-colors hover:border-[#3B82F6]/50 hover:bg-[#3B82F6]/15"
-            >
-              {isRu ? 'Применить анхедж к симулятору' : 'Apply Unhedged to Simulator'}
-            </button>
-          )}
         </div>
       </div>
 
@@ -267,15 +251,9 @@ export const UnhedgedPaybackCard: React.FC<UnhedgedPaybackCardProps> = ({
               <label htmlFor="llp-unhedged-budget" className="text-[#A1A1AA]">
                 {isRu ? 'Сколько денег вкладываешь всего (USDC)' : 'Total Invested Capital (USDC)'}
               </label>
-              {customBudget !== null && (
-                <button
-                  type="button"
-                  onClick={() => setCustomBudget(null)}
-                  className="text-[10px] text-[#93C5FD] underline-offset-2 hover:underline"
-                >
-                  {isRu ? 'Из сайдбара' : 'Sync Sidebar'}
-                </button>
-              )}
+              <span className="font-mono-num text-[10px] text-[#71717A]">
+                LLP TVL {fmtCompactUsd(pb.poolTvlUsd)}
+              </span>
             </div>
             <input
               id="llp-unhedged-budget"
@@ -317,6 +295,52 @@ export const UnhedgedPaybackCard: React.FC<UnhedgedPaybackCardProps> = ({
               })}
             </div>
           </div>
+
+          {/* Inline Market Inputs (LLP APR, LIT Price, Compounding) — Self-Contained Full-Canvas */}
+          {onApplyParams && (
+            <div className="grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-3">
+              <div className="space-y-1">
+                <label className="block text-[10px] text-[#71717A]">LLP APR (%)</label>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.5}
+                  value={Number(p.llpAprPct.toFixed(2))}
+                  onChange={(e) => onApplyParams({ llpAprPct: Math.max(0, Number(e.target.value) || 0) })}
+                  className="w-full rounded-lg border border-white/[0.09] bg-[#111113] px-2.5 py-1 font-mono-num text-xs text-[#FAFAFA] outline-none focus:border-[#3B82F6]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[10px] text-[#71717A]">LIT Price ($)</label>
+                <input
+                  type="number"
+                  min={0.01}
+                  step={0.05}
+                  value={Number(p.litPrice.toFixed(4))}
+                  onChange={(e) =>
+                    onApplyParams({ litPrice: Math.max(0.01, Number(e.target.value) || 0.01) })
+                  }
+                  className="w-full rounded-lg border border-white/[0.09] bg-[#111113] px-2.5 py-1 font-mono-num text-xs text-[#FAFAFA] outline-none focus:border-[#3B82F6]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[10px] text-[#71717A]">
+                  {isRu ? 'Реинвест LLP' : 'Compound'}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => onApplyParams({ compoundLlp: !p.compoundLlp })}
+                  className={`w-full rounded-lg border px-2 py-1 font-mono-num text-xs transition-colors ${
+                    p.compoundLlp
+                      ? 'border-[#34D399]/40 bg-[#34D399]/15 font-medium text-[#34D399]'
+                      : 'border-white/[0.09] bg-[#111113] text-[#8E8E98] hover:text-[#FAFAFA]'
+                  }`}
+                >
+                  {p.compoundLlp ? (isRu ? 'ВКЛ (1д)' : 'ON (Daily)') : isRu ? 'ВЫКЛ' : 'OFF'}
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* LIT Drop Stress Slider */}
           <div className="space-y-2 border-t border-white/[0.06] pt-3.5">

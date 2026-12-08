@@ -497,6 +497,14 @@ export function App() {
               defaultLitFundingAprPct={snapshot.litFundingAprPct}
               lang={lang}
             />
+          ) : activeTab === 'overview' ? (
+            /* Full-Canvas Sizing & Payback Mode (100% width, zero distracting Hedge sidebar/KPI ribbon) */
+            <OverviewTab
+              result={result}
+              poolTvlUsd={snapshot.llpTvlUsd}
+              lang={lang}
+              onApplyParams={updateParams}
+            />
           ) : (
             <>
               {/* Editorial Title + Quiet Scenario Presets */}
@@ -558,14 +566,6 @@ export function App() {
                       syncingHlp={syncingHlp}
                       onSyncHlp={handleSyncHlp}
                       lang={lang}
-                    />
-                  )}
-                  {activeTab === 'overview' && (
-                    <OverviewTab
-                      result={result}
-                      poolTvlUsd={snapshot.llpTvlUsd}
-                      lang={lang}
-                      onApplyParams={updateParams}
                     />
                   )}
                   {activeTab === 'stress' && <StressTab result={result} lang={lang} />}

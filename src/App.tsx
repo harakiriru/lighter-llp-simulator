@@ -49,8 +49,55 @@ type TabId =
   | 'heatmaps'
   | 'montecarlo';
 
+const TAB_ROUTES: Record<TabId, string> = {
+  quant: '/quant-memo',
+  hlp: '/llp-vs-hlp',
+  fundamentals: '/lit-vs-hype',
+  overview: '/sizing-payback',
+  stress: '/price-pnl',
+  liquidation: '/liquidation',
+  heatmaps: '/heatmaps',
+  montecarlo: '/monte-carlo',
+};
+
+const ROUTE_ALIASES: Record<string, TabId> = {
+  '/': 'quant',
+  '/quant': 'quant',
+  '/quant-memo': 'quant',
+  '/hlp': 'hlp',
+  '/llp-vs-hlp': 'hlp',
+  '/fundamentals': 'fundamentals',
+  '/lit-vs-hype': 'fundamentals',
+  '/overview': 'overview',
+  '/sizing-payback': 'overview',
+  '/payback': 'overview',
+  '/stress': 'stress',
+  '/price-pnl': 'stress',
+  '/liquidation': 'liquidation',
+  '/heatmaps': 'heatmaps',
+  '/montecarlo': 'montecarlo',
+  '/monte-carlo': 'montecarlo',
+};
+
+function parseTabFromPath(pathname: string): TabId {
+  const clean = pathname.replace(/\/+$/, '').toLowerCase() || '/';
+  return ROUTE_ALIASES[clean] ?? 'quant';
+}
+
+const LANG_STORAGE_KEY = 'llp_sim_lang';
+
 export function App() {
-  const [lang, setLang] = useState<Lang>('en');
+  const [lang, setLangState] = useState<Lang>(() => {
+    if (typeof window === 'undefined') return 'en';
+    const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
+    return saved === 'ru' || saved === 'en' ? saved : 'en';
+  });
+  const setLang = (next: Lang) => {
+    setLangState(next);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(LANG_STORAGE_KEY, next);
+    }
+  };
   const [snapshot, setSnapshot] = useState<LighterLiveSnapshot>(DEFAULT_LIGHTER_SNAPSHOT);
   const [hlpSnapshot, setHlpSnapshot] = useState<HlpSnapshotMeta>(DEFAULT_HLP_SNAPSHOT);
   const [syncingHlp, setSyncingHlp] = useState(false);
@@ -65,10 +112,33 @@ export function App() {
     )
   );
   const [activePreset, setActivePreset] = useState<string | null>('live_2x');
-  const [activeTab, setActiveTab] = useState<TabId>('quant');
+  const [activeTab, setActiveTabState] = useState<TabId>(() =>
+    typeof window !== 'undefined' ? parseTabFromPath(window.location.pathname) : 'quant'
+  );
   const [syncing, setSyncing] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
+
+  const selectTab = (id: TabId) => {
+    setActiveTabState(id);
+    if (typeof window !== 'undefined') {
+      const targetPath = TAB_ROUTES[id];
+      const nextUrl = `${targetPath}${window.location.search}`;
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState(null, '', nextUrl);
+      }
+    }
+  };
+
+  // Keep active tab synced with browser Back / Forward navigation
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      setActiveTabState(parseTabFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const t = TRANSLATIONS[lang];
   const result = useMemo(() => calculateSimulation(params), [params]);
@@ -198,8 +268,9 @@ export function App() {
 
   const handleShareUrl = async () => {
     const query = encodeParamsToSearch(params);
-    const fullUrl = `${window.location.origin}${window.location.pathname}${query}`;
-    window.history.replaceState(null, '', query);
+    const tabPath = TAB_ROUTES[activeTab];
+    const fullUrl = `${window.location.origin}${tabPath}${query}`;
+    window.history.replaceState(null, '', `${tabPath}${query}`);
     try {
       await navigator.clipboard.writeText(fullUrl);
     } catch {
@@ -383,7 +454,7 @@ export function App() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => selectTab(tab.id)}
                   className={`relative inline-flex items-center gap-1.5 whitespace-nowrap py-3 text-xs font-medium outline-none transition-colors focus-visible:text-[#FAFAFA] ${
                     active ? 'text-[#FAFAFA]' : 'text-[#71717A] hover:text-[#D4D4D8]'
                   }`}

@@ -13,11 +13,17 @@ import { UnhedgedPaybackCard } from './UnhedgedPaybackCard';
 
 interface OverviewTabProps {
   result: SimulationResult;
+  poolTvlUsd: number;
   lang: Lang;
   onApplyParams?: (patch: Partial<SimulationParams>) => void;
 }
 
-export const OverviewTab: React.FC<OverviewTabProps> = ({ result, lang, onApplyParams }) => {
+export const OverviewTab: React.FC<OverviewTabProps> = ({
+  result,
+  poolTvlUsd,
+  lang,
+  onApplyParams,
+}) => {
   const t = TRANSLATIONS[lang];
   const { capital: c, yields: y, params: p } = result;
 
@@ -290,7 +296,12 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ result, lang, onApplyP
   return (
     <div className="space-y-6">
       {/* 0. Unhedged LLP Position Sizing & Payback Calculator */}
-      <UnhedgedPaybackCard result={result} lang={lang} onApplyParams={onApplyParams} />
+      <UnhedgedPaybackCard
+        result={result}
+        poolTvlUsd={poolTvlUsd}
+        lang={lang}
+        onApplyParams={onApplyParams}
+      />
 
       {/* 1. Capital Allocation Strip */}
       <Surface>

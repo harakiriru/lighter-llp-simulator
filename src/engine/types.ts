@@ -296,7 +296,15 @@ export interface UnhedgedPaybackResult {
   llpSharePct: number;
   litSharePct: number;
   litPrice: number;
-  llpAprPct: number;
+  llpAprPct: number; // Post-dilution effective LLP APR used for payback
+  headlineLlpAprPct: number; // Pre-deposit pool headline APR
+  dilutionDragPp: number; // APR lost strictly from diluting the pool TVL
+  tvlDilutionEnabled: boolean;
+  poolTvlUsd: number; // Existing LLP pool TVL before deposit
+  postDepositPoolTvlUsd: number; // Existing TVL + user's LLP deposit
+  poolSharePct: number; // User's share of post-deposit LLP pool
+  poolAnnualFeePieUsd: number; // Implied fixed annual LLP profit pool (TVL * headline APR)
+  litFloatSharePct: number; // User's staked LIT as % of 250M circulating LIT
   litStakingAprPct: number;
   compoundLlp: boolean;
 

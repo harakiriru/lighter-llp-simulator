@@ -450,7 +450,7 @@ describe('Lighter LLP Quant Engine — Core Formulas', () => {
         litStakingAprPct: 0,
         compoundLlp: false,
       },
-      { totalBudgetUsd: 12_000, selectedDropPct: 50 }
+      { totalBudgetUsd: 12_000, selectedDropPct: 50, tvlDilutionEnabled: false }
     );
 
     expect(pb.llpDepositUsd).toBeCloseTo(10_000, 4);
@@ -464,6 +464,23 @@ describe('Lighter LLP Quant Engine — Core Formulas', () => {
     expect(pb.scenarios.length).toBe(5);
     expect(pb.curve.length).toBeGreaterThan(10);
 
+    // Whale TVL dilution: $1B deposit into $78.16M LLP pool at 23.78% APR crushes APR to ~2.02% & Free-Roll to ~9.3 yrs
+    const whale = calculateUnhedgedPayback(
+      {
+        ...ZERO_FRICTION_BASE,
+        litPrice: 1.889,
+        llpAprPct: 23.78,
+        litStakingAprPct: 6.0,
+        compoundLlp: false,
+      },
+      { totalBudgetUsd: 1_000_000_000, selectedDropPct: 25, poolTvlUsd: 78_160_000, tvlDilutionEnabled: true }
+    );
+    expect(whale.poolSharePct).toBeGreaterThan(90);
+    expect(whale.llpAprPct).toBeLessThan(2.2);
+    expect(whale.llpAprPct).toBeGreaterThan(1.8);
+    expect(whale.freeRollDays!).toBeGreaterThan(3000);
+    expect(whale.litFloatSharePct).toBeGreaterThan(30);
+
     // Daily compounding strictly accelerates Free-Roll payback
     const pbComp = calculateUnhedgedPayback(
       {
@@ -473,7 +490,7 @@ describe('Lighter LLP Quant Engine — Core Formulas', () => {
         litStakingAprPct: 6.0,
         compoundLlp: true,
       },
-      { totalBudgetUsd: 12_000, selectedDropPct: 99 }
+      { totalBudgetUsd: 12_000, selectedDropPct: 99, tvlDilutionEnabled: false }
     );
     expect(pbComp.freeRollDays!).toBeLessThan(pb.freeRollDays!);
   });

@@ -458,6 +458,9 @@ export function calculateUnhedgedPayback(
   options?: {
     totalBudgetUsd?: number;
     selectedDropPct?: number;
+    poolTvlUsd?: number;
+    tvlDilutionEnabled?: boolean;
+    circulatingLitSupply?: number;
     referenceDate?: Date;
   }
 ): UnhedgedPaybackResult {
@@ -465,9 +468,13 @@ export function calculateUnhedgedPayback(
   const llpUtilization = Math.min(1, Math.max(0.01, clampPositive(params.llpUtilizationPct, 100) / 100));
   const effectiveUsdcPerLit = usdcPerLit * llpUtilization;
   const litPrice = Math.max(0.0001, clampPositive(params.litPrice, 2.0));
-  const llpApr = Math.max(0, Number.isFinite(params.llpAprPct) ? params.llpAprPct : 0) / 100;
+  const headlineLlpAprPct = Math.max(0, Number.isFinite(params.llpAprPct) ? params.llpAprPct : 0);
+  const headlineLlpApr = headlineLlpAprPct / 100;
   const stakingApr = Math.max(0, Number.isFinite(params.litStakingAprPct) ? params.litStakingAprPct : 0) / 100;
   const compoundLlp = Boolean(params.compoundLlp);
+  const poolTvlUsd = Math.max(100_000, clampPositive(options?.poolTvlUsd ?? 74_800_000, 74_800_000));
+  const tvlDilutionEnabled = options?.tvlDilutionEnabled ?? true;
+  const circulatingLitSupply = Math.max(1, options?.circulatingLitSupply ?? 250_000_000);
 
   // Derive default unhedged budget cleanly from sidebar sizing
   const defaultBudget =
@@ -489,6 +496,16 @@ export function calculateUnhedgedPayback(
   const stakedLitUsd = stakedLitQty * litPrice;
   const llpSharePct = (llpDepositUsd / totalBudgetUsd) * 100;
   const litSharePct = (stakedLitUsd / totalBudgetUsd) * 100;
+
+  // Fixed fee-pie TVL dilution: post-deposit APR = headlineAPR * (TVL / (TVL + deposit))
+  const postDepositPoolTvlUsd = poolTvlUsd + llpDepositUsd;
+  const poolSharePct = (llpDepositUsd / postDepositPoolTvlUsd) * 100;
+  const poolAnnualFeePieUsd = poolTvlUsd * headlineLlpApr;
+  const dilutionFactor = tvlDilutionEnabled ? poolTvlUsd / postDepositPoolTvlUsd : 1;
+  const llpApr = headlineLlpApr * dilutionFactor;
+  const effectiveLlpAprPct = llpApr * 100;
+  const dilutionDragPp = Math.max(0, headlineLlpAprPct - effectiveLlpAprPct);
+  const litFloatSharePct = (stakedLitQty / circulatingLitSupply) * 100;
 
   const llpDailyRate = llpApr / 365;
   const llpDailyUsd = llpDepositUsd * llpDailyRate;
@@ -590,7 +607,15 @@ export function calculateUnhedgedPayback(
     llpSharePct,
     litSharePct,
     litPrice,
-    llpAprPct: params.llpAprPct,
+    llpAprPct: effectiveLlpAprPct,
+    headlineLlpAprPct,
+    dilutionDragPp,
+    tvlDilutionEnabled,
+    poolTvlUsd,
+    postDepositPoolTvlUsd,
+    poolSharePct,
+    poolAnnualFeePieUsd,
+    litFloatSharePct,
     litStakingAprPct: params.litStakingAprPct,
     compoundLlp,
     llpDailyUsd,

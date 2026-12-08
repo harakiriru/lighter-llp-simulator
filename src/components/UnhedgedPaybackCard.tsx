@@ -4,12 +4,13 @@ import type { EChartsCoreOption } from 'echarts/core';
 import { calculateUnhedgedPayback } from '../engine';
 import type { SimulationParams, SimulationResult } from '../engine';
 import type { Lang } from '../i18n/translations';
-import { fmtNum, fmtPct, fmtPrice, fmtSignedUsd, fmtUsd } from '../utils/format';
+import { fmtCompactUsd, fmtNum, fmtPct, fmtPrice, fmtSignedUsd, fmtUsd } from '../utils/format';
 import { BASE_TOOLTIP, CHART_THEME, EChart } from './charts/EChart';
 import { InfoTooltip, Slider, Surface } from './ui/primitives';
 
 interface UnhedgedPaybackCardProps {
   result: SimulationResult;
+  poolTvlUsd: number;
   lang: Lang;
   onApplyParams?: (patch: Partial<SimulationParams>) => void;
 }
@@ -37,6 +38,7 @@ function formatPaybackDuration(days: number | null, isRu: boolean): { primary: s
 
 export const UnhedgedPaybackCard: React.FC<UnhedgedPaybackCardProps> = ({
   result,
+  poolTvlUsd,
   lang,
   onApplyParams,
 }) => {
@@ -46,15 +48,20 @@ export const UnhedgedPaybackCard: React.FC<UnhedgedPaybackCardProps> = ({
   // Allow independent budget override or direct sync with sidebar total capital
   const [customBudget, setCustomBudget] = useState<number | null>(null);
   const [selectedDropPct, setSelectedDropPct] = useState<number>(99);
+  const [tvlDilutionEnabled, setTvlDilutionEnabled] = useState<boolean>(true);
 
   const pb = useMemo(
     () =>
       calculateUnhedgedPayback(p, {
         totalBudgetUsd: customBudget ?? undefined,
         selectedDropPct,
+        poolTvlUsd,
+        tvlDilutionEnabled,
       }),
-    [p, customBudget, selectedDropPct]
+    [p, customBudget, selectedDropPct, poolTvlUsd, tvlDilutionEnabled]
   );
+
+  const hasNoticeableDilution = pb.tvlDilutionEnabled && pb.dilutionDragPp >= 0.1;
 
   const selDur = formatPaybackDuration(pb.selectedDropScenario.paybackDays, isRu);
   const freeDur = formatPaybackDuration(pb.freeRollDays, isRu);
@@ -212,21 +219,43 @@ export const UnhedgedPaybackCard: React.FC<UnhedgedPaybackCardProps> = ({
           </p>
         </div>
 
-        {onApplyParams && p.hedgeEnabled && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() =>
-              onApplyParams({
-                sizingMode: 'total_capital',
-                inputAmount: Math.round(pb.totalBudgetUsd),
-                hedgeEnabled: false,
-              })
+            onClick={() => setTvlDilutionEnabled((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+              tvlDilutionEnabled
+                ? 'border-[#FBBF24]/40 bg-[#FBBF24]/10 text-[#FCD34D]'
+                : 'border-white/[0.10] bg-[#141417] text-[#8E8E98] hover:text-[#FAFAFA]'
+            }`}
+            title={
+              isRu
+                ? 'Учитывает размытие доходности пула LLP при входе крупного депозита: APR_post = APR × TVL / (TVL + депозит)'
+                : 'Accounts for LLP pool TVL dilution on large deposits: APR_post = APR × TVL / (TVL + deposit)'
             }
-            className="shrink-0 rounded-lg border border-white/[0.12] bg-[#141417] px-3 py-1.5 text-[11px] font-medium text-[#FAFAFA] transition-colors hover:border-[#3B82F6]/50 hover:bg-[#3B82F6]/15"
           >
-            {isRu ? 'Применить анхедж к симулятору' : 'Apply Unhedged to Simulator'}
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${tvlDilutionEnabled ? 'bg-[#FBBF24]' : 'bg-[#52525B]'}`}
+            />
+            <span>{isRu ? 'Размытие TVL пула' : 'Pool TVL Dilution'}</span>
           </button>
-        )}
+
+          {onApplyParams && p.hedgeEnabled && (
+            <button
+              type="button"
+              onClick={() =>
+                onApplyParams({
+                  sizingMode: 'total_capital',
+                  inputAmount: Math.round(pb.totalBudgetUsd),
+                  hedgeEnabled: false,
+                })
+              }
+              className="rounded-lg border border-white/[0.12] bg-[#141417] px-3 py-1.5 text-[11px] font-medium text-[#FAFAFA] transition-colors hover:border-[#3B82F6]/50 hover:bg-[#3B82F6]/15"
+            >
+              {isRu ? 'Применить анхедж к симулятору' : 'Apply Unhedged to Simulator'}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Top Row: Budget Input + Exact Position Split Cards */}
@@ -261,20 +290,28 @@ export const UnhedgedPaybackCard: React.FC<UnhedgedPaybackCardProps> = ({
               className="w-full rounded-lg border border-white/[0.10] bg-[#111113] px-3 py-2 font-mono-num text-base font-semibold text-[#FAFAFA] outline-none focus:border-[#3B82F6]"
             />
             <div className="flex flex-wrap gap-1.5">
-              {[1_000, 5_000, 10_000, 25_000, 50_000, 100_000].map((amt) => {
-                const active = Math.abs(pb.totalBudgetUsd - amt) < 5;
+              {[
+                { label: '$10k', val: 10_000 },
+                { label: '$100k', val: 100_000 },
+                { label: '$1M', val: 1_000_000 },
+                { label: '$10M', val: 10_000_000 },
+                { label: '$50M', val: 50_000_000 },
+                { label: '$100M', val: 100_000_000 },
+                { label: '$1B', val: 1_000_000_000 },
+              ].map((preset) => {
+                const active = Math.abs(pb.totalBudgetUsd - preset.val) / preset.val < 0.005;
                 return (
                   <button
-                    key={amt}
+                    key={preset.val}
                     type="button"
-                    onClick={() => setCustomBudget(amt)}
+                    onClick={() => setCustomBudget(preset.val)}
                     className={`rounded-md border px-2 py-0.5 font-mono-num text-[10px] transition-colors ${
                       active
                         ? 'border-white/[0.24] bg-white/[0.10] text-[#FAFAFA]'
                         : 'border-white/[0.07] text-[#71717A] hover:text-[#D4D4D8]'
                     }`}
                   >
-                    ${amt / 1000}k
+                    {preset.label}
                   </button>
                 );
               })}
@@ -326,18 +363,76 @@ export const UnhedgedPaybackCard: React.FC<UnhedgedPaybackCardProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5 font-mono-num text-[11px] text-[#71717A]">
-            <span>
-              LLP APR <strong className="text-[#FAFAFA]">{fmtPct(pb.llpAprPct, 2)}</strong>
-              {pb.compoundLlp ? ' (comp)' : ''}
-            </span>
-            <span>
-              LIT <strong className="text-[#FAFAFA]">{fmtPrice(pb.litPrice, 3)}</strong>
-            </span>
-            <span>
-              {isRu ? 'Эфф. APR' : 'Eff. APR'}{' '}
-              <strong className="text-[#34D399]">{fmtPct(pb.effectiveUnhedgedAprPct, 1)}</strong>
-            </span>
+          <div className="space-y-2 border-t border-white/[0.06] pt-2.5 font-mono-num text-[11px] text-[#71717A]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                LLP APR{' '}
+                {hasNoticeableDilution ? (
+                  <>
+                    <span className="line-through text-[#63636E]">
+                      {fmtPct(pb.headlineLlpAprPct, 1)}
+                    </span>{' '}
+                    <strong className="text-[#FCD34D]">{fmtPct(pb.llpAprPct, 2)}</strong>
+                  </>
+                ) : (
+                  <strong className="text-[#FAFAFA]">{fmtPct(pb.llpAprPct, 2)}</strong>
+                )}
+              </span>
+              <span>
+                {isRu ? 'Доля пула' : 'Pool Share'}{' '}
+                <strong className={pb.poolSharePct >= 10 ? 'text-[#FCD34D]' : 'text-[#FAFAFA]'}>
+                  {pb.poolSharePct < 0.01 ? '<0.01%' : `${pb.poolSharePct.toFixed(2)}%`}
+                </strong>
+              </span>
+              <span>
+                {isRu ? 'Эфф. APR' : 'Eff. APR'}{' '}
+                <strong className="text-[#34D399]">{fmtPct(pb.effectiveUnhedgedAprPct, 2)}</strong>
+              </span>
+            </div>
+
+            {hasNoticeableDilution && (
+              <div className="rounded-lg border border-[#FBBF24]/25 bg-[#FBBF24]/[0.07] px-2.5 py-2 font-sans text-[11px] leading-snug text-[#FCD34D]">
+                {isRu ? (
+                  <>
+                    <strong>Размытие TVL пула:</strong> твой депозит увеличит TVL LLP с{' '}
+                    <span className="font-mono-num">{fmtCompactUsd(pb.poolTvlUsd)}</span> до{' '}
+                    <span className="font-mono-num">{fmtCompactUsd(pb.postDepositPoolTvlUsd)}</span>{' '}
+                    (доля <span className="font-mono-num">{pb.poolSharePct.toFixed(1)}%</span> от пирога{' '}
+                    <span className="font-mono-num">{fmtCompactUsd(pb.poolAnnualFeePieUsd)}/г</span>),
+                    роняя APR на{' '}
+                    <span className="font-mono-num">−{pb.dilutionDragPp.toFixed(2)} п.п.</span>
+                    {pb.litFloatSharePct >= 1 && (
+                      <>
+                        {' '}· Потребуется{' '}
+                        <strong className="font-mono-num text-[#FCA5A5]">
+                          {pb.litFloatSharePct.toFixed(1)}% всего float LIT
+                        </strong>{' '}
+                        (250M)!
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <strong>TVL Dilution Impact:</strong> deposit expands LLP TVL from{' '}
+                    <span className="font-mono-num">{fmtCompactUsd(pb.poolTvlUsd)}</span> to{' '}
+                    <span className="font-mono-num">{fmtCompactUsd(pb.postDepositPoolTvlUsd)}</span>{' '}
+                    (<span className="font-mono-num">{pb.poolSharePct.toFixed(1)}%</span> share of{' '}
+                    <span className="font-mono-num">{fmtCompactUsd(pb.poolAnnualFeePieUsd)}/yr</span> pie),
+                    compressing APR by{' '}
+                    <span className="font-mono-num">−{pb.dilutionDragPp.toFixed(2)} pp</span>.
+                    {pb.litFloatSharePct >= 1 && (
+                      <>
+                        {' '}Requires{' '}
+                        <strong className="font-mono-num text-[#FCA5A5]">
+                          {pb.litFloatSharePct.toFixed(1)}% of LIT float
+                        </strong>{' '}
+                        (250M)!
+                      </>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
